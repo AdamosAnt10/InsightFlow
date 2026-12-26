@@ -296,6 +296,21 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
       return { segments: Array.from({ length: k }, (_, i) => sorted.slice(i * size, (i + 1) * size)).filter((s) => s.length)
         .map((s, i) => ({ id: i, size: s.length, averages: Object.fromEntries(cols.map((c) => [c, aggregate(s, c, 'avg')])) })) };
     }
+    case 'ml/estimate/model': {
+      const target = String(b.target); const v = numbersOf(rows, target); const m = mean(v) ?? 0;
+      const names = (b.columns as string[] | undefined) ?? meta.columns.filter((c) => c.type !== 'date' && c.name !== target).map((c) => c.name);
+      const baseline = mean(v.map((z) => Math.abs(z - m))) ?? 0;
+      return {
+        target, rows: v.length, skipped: [], metrics: { mae: baseline / 3, baseline_mae: baseline, margin: baseline / 2 },
+        features: names.map((name) => {
+          const n = numbersOf(rows, name);
+          if (meta.columns.find((c) => c.name === name)?.type === 'number') return { name, type: 'number', importance: 1 / names.length, min: n[0], max: n[n.length - 1], typical: median(n) };
+          const options = [...new Set(rows.map((r) => String(r[name])))];
+          return { name, type: 'category', importance: 1 / names.length, options, typical: options[0] };
+        }),
+      };
+    }
+    case 'ml/estimate': { const m = mean(numbersOf(rows, String(b.target))) ?? 0; return { value: m, low: m * 0.8, high: m * 1.2, outside: [] }; }
     case 'ai/insights': return { summary: `Δοκιμαστική σύνοψη για ${rows.length} γραμμές. Δεν προέρχεται από πραγματικό AI.`, highlights: ['Πρώτο δοκιμαστικό σημείο.', 'Δεύτερο δοκιμαστικό σημείο.'] };
     case 'ai/ask': return { answer: `Δοκιμαστική απάντηση στην ερώτηση «${String(b.question)}». Δεν προέρχεται από πραγματικό AI.` };
   }

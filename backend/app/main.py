@@ -19,6 +19,7 @@ from .ai import Assistant, build_context, create_assistant
 from .config import add_database_package, load_settings
 from .convert import frame_from_rows, rows_from_frame
 from .errors import AIError, BadData
+from .estimate import Estimator, ModelCache
 from .limits import HOUR, Limits, client_ip, heavy
 
 add_database_package()
@@ -104,6 +105,15 @@ class Scope(BaseModel):
 class NewReport(Scope):
     title: Name
     insights: bool = False
+
+
+class EstimateModel(Scope):
+    target: str
+    columns: Annotated[list[str], Field(min_length=1, max_length=100)] | None = None
+
+
+class EstimateValues(EstimateModel):
+    values: Annotated[dict[str, float | str | None], Field(max_length=100)]
 
 
 class Question(Scope):
@@ -388,6 +398,24 @@ def ml_segments(dataset: Dataset, scope: ScopeQuery,
     return ml.segments(dataset.frame(**scope), dataset.columns, columns, k)
 
 
+def _estimator(dataset, body, request):
+    scope = body.options()
+    # The period filter depends on which column is the date column.
+    key = repr((dataset.id, dataset.info["config"]["date_column"], body.target, body.columns, scope))
+    return request.app.state.models.get(
+        key, lambda: Estimator(dataset.frame(**scope), dataset.columns, body.target, body.columns))
+
+
+@api.post("/datasets/{dataset_id}/ml/estimate/model", dependencies=[Heavy])
+def ml_estimate_model(body: EstimateModel, request: Request, dataset: Dataset):
+    return _estimator(dataset, body, request).describe()
+
+
+@api.post("/datasets/{dataset_id}/ml/estimate", dependencies=[Heavy])
+def ml_estimate(body: EstimateValues, request: Request, dataset: Dataset):
+    return _estimator(dataset, body, request).estimate(body.values)
+
+
 # --- AI ------------------------------------------------------------------
 
 def _ai_context(dataset, body):
@@ -515,6 +543,7 @@ def create_app(settings=None, ai=None):
     app = FastAPI(title="InsightFlow API", lifespan=lifespan)
     app.state.settings = settings
     app.state.ai = ai or create_assistant(settings)
+    app.state.models = ModelCache()
     app.state.limits = Limits(settings.public_demo)
 
     @app.middleware("http")

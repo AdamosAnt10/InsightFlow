@@ -3,6 +3,7 @@ import { api } from '../services/client';
 import type { Agg, Interval } from '../services/types';
 import { ForecastChart } from '../components/Charts';
 import { AGG_OPTIONS, INTERVAL_OPTIONS } from '../components/ChartPanel';
+import { EstimateTab } from '../components/EstimateTab';
 import { Table } from '../components/DataTable';
 import { asOptions, Loadable, Notice, PageHead, Select } from '../components/ui';
 import { formatNumber, measureLabel, numericColumns } from '../lib/format';
@@ -24,7 +25,7 @@ function ForecastTab() {
   const q = useQuery(async (s) => ({
     data: await api.forecast(dataset.id, scope, { y: measureY, agg, interval, periods }, s), monthly: interval === 'month', measure: measureLabel(agg, measureY),
   }), [dataset.id, scope, measureY, agg, interval, periods], enabled);
-  if (!enabled) return <Notice>Οι προβλέψεις χρειάζονται στήλη ημερομηνίας. Όρισέ την στις ρυθμίσεις KPI.</Notice>;
+  if (!enabled) return <Notice>Οι προβλέψεις χρειάζονται στήλη ημερομηνίας. Όρισέ την στις ρυθμίσεις KPI. Χωρίς ημερομηνίες δοκίμασε την «Εκτίμηση τιμής».</Notice>;
   const steps = interval === 'month' ? [1, 3, 6, 12] : [7, 14, 30, 90];
   return (
     <section className="card">
@@ -115,12 +116,14 @@ function SegmentsTab() {
 
 const TABS = [
   { id: 'forecast', label: 'Προβλέψεις', view: ForecastTab },
+  { id: 'estimate', label: 'Εκτίμηση τιμής', view: EstimateTab },
   { id: 'anomalies', label: 'Ασυνήθιστες τιμές', view: AnomaliesTab },
   { id: 'segments', label: 'Ομάδες', view: SegmentsTab },
 ];
 
 export function Analysis() {
-  const [tab, setTab] = useState('forecast');
+  const { dataset } = useDataset();
+  const [tab, setTab] = useState(dataset.config.date_column ? 'forecast' : 'estimate');
   const View = TABS.find((t) => t.id === tab)!.view;
   return (
     <>

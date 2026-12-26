@@ -1,6 +1,6 @@
 import { ApiError } from './error';
 import type {
-  Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Forecast, ForecastQuery,
+  Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Estimate, EstimateModel, Forecast, ForecastQuery,
   CleanHistoryItem, CleanResult, CleanStep, Correlations, Histogram, Insights, Kpi, NewReport, Overview, ReportItem, RowsPage, Scatter, Scope,
   Segments, Session, Summary, User,
 } from './types';
@@ -145,6 +145,12 @@ export const api = {
     columns.forEach((c) => params.append('columns', c));
     return json<Segments>('GET', `${ds(id)}/ml/segments`, { params, signal });
   },
+
+  /** columns null: διαλέγει ο server. */
+  estimateModel: (id: Id, scope: Scope, target: string, columns: string[] | null) =>
+    json<EstimateModel>('POST', `${ds(id)}/ml/estimate/model`, { json: { target, ...(columns && { columns }), ...scopeBody(scope) } }),
+  estimate: (id: Id, scope: Scope, target: string, columns: string[], values: Record<string, number | string | null>) =>
+    json<Estimate>('POST', `${ds(id)}/ml/estimate`, { json: { target, columns, values, ...scopeBody(scope) } }),
 
   aiStatus: (signal?: AbortSignal) => json<{ enabled: boolean }>('GET', '/ai/status', { signal }),
   insights: (id: Id, scope: Scope, signal?: AbortSignal) =>

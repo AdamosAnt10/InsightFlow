@@ -20,7 +20,8 @@ The interface is in Greek. The screenshots use generated demo data.
 - **Data cleaning** in steps: remove duplicates, fill or drop missing values, rename, change type, filter. Every run
   creates a new version with its history, and the original stays untouched.
 - **Analytics** with configurable KPIs, filters, line, bar, pie, scatter and histogram charts, and correlations.
-- **Machine learning**: forecasts with an error range, unusual values and segments.
+- **Machine learning**: forecasts with an error range, estimates of one column from the others with a tested
+  error, unusual values and segments.
 - **AI assistant** that writes a summary and answers questions about the data, with Claude or Gemini.
 - **Reports** that keep the KPIs, charts and an optional AI summary as they were, with PDF download.
 - **Export** to CSV and Excel.
@@ -86,7 +87,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-115 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+123 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell

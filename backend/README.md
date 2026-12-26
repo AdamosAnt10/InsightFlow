@@ -67,6 +67,7 @@ python -m venv .venv
 | `app/ingest.py`, `app/convert.py` | Ανάγνωση και εξαγωγή CSV/XLSX, αναγνώριση τύπων |
 | `app/stats.py`, `app/cleaning.py` | Στατιστικά και καθαρισμός |
 | `app/ml.py` | Πρόβλεψη, ανωμαλίες, ομάδες |
+| `app/estimate.py` | Εκτίμηση μιας στήλης από τις άλλες, χωρίς ημερομηνίες |
 | `app/limits.py` | Όρια για δημόσιο demo. Ισχύουν μόνο με `PUBLIC_DEMO=1` |
 | `app/report.py`, `app/fonts/` | Στιγμιότυπο report και PDF (γραμματοσειρά DejaVu Sans, για τα ελληνικά) |
 | `app/ai.py` | Claude και Gemini API |

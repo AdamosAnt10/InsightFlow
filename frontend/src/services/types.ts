@@ -44,6 +44,13 @@ export interface Forecast {
 }
 export interface Anomalies { items: { row: Row; score: number }[]; total: number }
 export interface Segments { segments: { id: number | string; size: number; averages: Record<string, number | null> }[] }
+export type EstimateFeature = { name: string; importance: number } & (
+  { type: 'number'; min: number; max: number; typical: number } | { type: 'category'; options: string[]; typical: string });
+export interface EstimateModel {
+  target: string; rows: number; features: EstimateFeature[]; skipped: string[];
+  metrics: { mae: number; baseline_mae: number; margin: number };
+}
+export interface Estimate { value: number; low: number; high: number; outside: string[] }
 export interface Insights { summary: string; highlights: string[] }
 
 export type ActivityKind = 'upload' | 'clean' | 'analysis' | 'report' | 'delete';
