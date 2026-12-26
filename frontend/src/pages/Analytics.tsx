@@ -4,6 +4,7 @@ import { KpiCards } from '../components/KpiCards';
 import { RowsTable } from '../components/DataTable';
 import { PageHead } from '../components/ui';
 import { useDataset } from '../lib/workspace';
+import { t } from '../lib/i18n';
 
 export function Analytics() {
   const { dataset, scope } = useDataset();
@@ -20,9 +21,9 @@ export function Analytics() {
         {numbers > 0 && <HistogramPanel dataset={dataset} scope={scope} />}
         {numbers > 1 && <ScatterPanel dataset={dataset} scope={scope} />}
       </div>
-      {!date && !category && <p className="empty">Τα γραφήματα χρειάζονται μία στήλη ημερομηνίας ή κατηγορίας.</p>}
+      {!date && !category && <p className="empty">{t('Charts need a date or category column.', 'Τα γραφήματα χρειάζονται μία στήλη ημερομηνίας ή κατηγορίας.')}</p>}
       {numbers > 1 && <CorrelationPanel dataset={dataset} />}
-      <section className="card"><h2>Δεδομένα</h2><RowsTable key={JSON.stringify(scope)} dataset={dataset} scope={scope} /></section>
+      <section className="card"><h2>{t('Data', 'Δεδομένα')}</h2><RowsTable key={JSON.stringify(scope)} dataset={dataset} scope={scope} /></section>
     </>
   );
 }

@@ -11,12 +11,13 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
+from insightflow_db.labels import automatic_label
+from insightflow_db.language import t
+
 from .convert import clean_text, detect
 from .errors import BadData
 
 MAX_UNPACKED = 300 * 1024 * 1024
-SUM_LABEL, AVG_LABEL = "Σύνολο: ", "Μέσος όρος: "
-AUTO_LABELS = (SUM_LABEL, AVG_LABEL, "")  # insightflow_db uses the bare column name
 EXCEL_MAX_ROWS = 1_048_575
 ID_NAME = re.compile(r"(^|[\s_-])(id|code|zip|year|αα|α/α|τκ)([\s_-]|$)|κωδ|έτος|ετος|τηλ|phone|ταχ", re.I)
 # Text a spreadsheet could run. "+30 210 1234567" and "-5" are harmless and stay as they are.
@@ -35,7 +36,7 @@ def _decode(content):
             return content.decode(encoding)
         except UnicodeDecodeError:
             continue
-    raise BadData("Δεν αναγνωρίζεται η κωδικοποίηση του αρχείου. Αποθήκευσέ το ως CSV UTF-8")
+    raise BadData(t("The encoding of the file was not recognised. Save it as CSV UTF-8", "Δεν αναγνωρίζεται η κωδικοποίηση του αρχείου. Αποθήκευσέ το ως CSV UTF-8"))
 
 
 def _delimiter(text):
@@ -53,13 +54,13 @@ def _delimiter(text):
 def _read_csv(content):
     text = _decode(content)
     if not text.strip():
-        raise BadData("Το αρχείο είναι κενό")
+        raise BadData(t("The file is empty", "Το αρχείο είναι κενό"))
     try:
         delimiter = _delimiter(text)
         raw = pd.read_csv(io.StringIO(text), sep=delimiter, header=None, dtype=object,
                           keep_default_na=False, na_values=[], skipinitialspace=True)
     except (pd.errors.ParserError, pd.errors.EmptyDataError, csv.Error) as error:
-        raise BadData("Το CSV δεν διαβάζεται: κάποια γραμμή έχει λάθος πλήθος στηλών") from error
+        raise BadData(t("The CSV cannot be read: a row has the wrong number of columns", "Το CSV δεν διαβάζεται: κάποια γραμμή έχει λάθος πλήθος στηλών")) from error
     return raw, delimiter == ";"
 
 
@@ -67,19 +68,19 @@ def _read_xlsx(content):
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             if sum(item.file_size for item in archive.infolist()) > MAX_UNPACKED:
-                raise BadData("Το αρχείο Excel είναι πολύ μεγάλο")
+                raise BadData(t("The Excel file is too large", "Το αρχείο Excel είναι πολύ μεγάλο"))
         return pd.read_excel(io.BytesIO(content), header=None, dtype=object, engine="openpyxl")
     except BadData:
         raise
     except Exception as error:  # openpyxl raises many kinds of errors on broken files
-        raise BadData("Το αρχείο Excel δεν διαβάζεται") from error
+        raise BadData(t("The Excel file cannot be read", "Το αρχείο Excel δεν διαβάζεται")) from error
 
 
 def _headers(values):
     names, used = [], set()
     for i, value in enumerate(values, 1):
         base = "" if pd.isna(value) else " ".join(str(value).replace("\x00", "").split())
-        base = base or f"Στήλη {i}"
+        base = base or t(f"Column {i}", f"Στήλη {i}")
         name, n = base, 2
         while name in used:
             name, n = f"{base} ({n})", n + 1
@@ -114,7 +115,7 @@ def read_file(filename, content):
     raw, prefer_comma = _read_csv(content) if file_type == "csv" else (_read_xlsx(content), False)
     raw = raw.replace(r"^\s*$", None, regex=True).dropna(how="all").dropna(axis=1, how="all")
     if len(raw) < 2:
-        raise BadData("Το αρχείο χρειάζεται μια γραμμή με τίτλους και τουλάχιστον μία γραμμή δεδομένων")
+        raise BadData(t("The file needs a row of headers and at least one row of data", "Το αρχείο χρειάζεται μια γραμμή με τίτλους και τουλάχιστον μία γραμμή δεδομένων"))
     names = _headers(raw.iloc[0])
     body = raw.iloc[1:].reset_index(drop=True)
     columns, series, percent = [], {}, set()
@@ -130,7 +131,7 @@ def read_file(filename, content):
 def suggest_config(columns, frame, percent=()):
     """First date column, the row count, and up to three number columns."""
     dates = [c["name"] for c in columns if c["type"] == "date"]
-    kpis = [{"column": None, "agg": "count", "label": "Πλήθος γραμμών", "format": "number"}]
+    kpis = [{"column": None, "agg": "count", "label": automatic_label(None, "count"), "format": "number"}]
     for column in columns:
         name = column["name"]
         if column["type"] != "number" or ID_NAME.search(name) or len(kpis) == 4:
@@ -139,10 +140,10 @@ def suggest_config(columns, frame, percent=()):
         if len(values) > 2 and (values.diff().dropna() == 1).all():
             continue  # 1, 2, 3, ... is a row number
         if name in percent:
-            kpis.append({"column": name, "agg": "avg", "label": AVG_LABEL + name, "format": "percent"})
+            kpis.append({"column": name, "agg": "avg", "label": automatic_label(name, "avg"), "format": "percent"})
         else:
             fmt = "currency" if MONEY_NAME.search(name) else "number"
-            kpis.append({"column": name, "agg": "sum", "label": SUM_LABEL + name, "format": fmt})
+            kpis.append({"column": name, "agg": "sum", "label": automatic_label(name, "sum"), "format": fmt})
     return {"date_column": dates[0] if dates else None, "kpis": kpis}
 
 
@@ -166,7 +167,7 @@ def write_csv(names, rows):
 
 def write_xlsx(columns, rows):
     book = Workbook(write_only=True)
-    sheet = book.create_sheet("Δεδομένα")
+    sheet = book.create_sheet(t("Data", "Δεδομένα"))
 
     def cell(value, is_date=False):
         if is_date and value is not None:
@@ -183,7 +184,7 @@ def write_xlsx(columns, rows):
     sheet.append([cell(c["name"]) for c in columns])
     for i, row in enumerate(rows, 1):
         if i > EXCEL_MAX_ROWS:
-            raise BadData("Πολλές γραμμές για Excel. Κάνε εξαγωγή σε CSV")
+            raise BadData(t("Too many rows for Excel. Export to CSV instead", "Πολλές γραμμές για Excel. Κάνε εξαγωγή σε CSV"))
         sheet.append([cell(v, d) for v, d in zip(row, dates)])
     output = io.BytesIO()
     book.save(output)

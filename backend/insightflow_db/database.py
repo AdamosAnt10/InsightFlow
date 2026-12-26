@@ -10,6 +10,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from .labels import automatic_label, translated
+from .language import t
+
 MIGRATIONS = Path(__file__).parent / "migrations"
 SQL_TYPES = {"number": "DOUBLE PRECISION", "date": "TIMESTAMP", "category": "TEXT"}
 AGGREGATES = {"sum", "avg", "count"}
@@ -17,7 +20,6 @@ FORMATS = {"number", "currency", "percent"}
 INTERVALS = {"day": "YYYY-MM-DD", "month": "YYYY-MM"}
 FILE_TYPES = {"csv", "xlsx"}
 ACTIVITY_KINDS = {"upload", "clean", "analysis", "report", "delete"}
-EMPTY_LABEL = "(κενό)"
 MAX_COLUMNS = 400  # keeps every row inside one 8 KB PostgreSQL page
 
 
@@ -51,16 +53,16 @@ def _parse_day(value):
     try:
         return date.fromisoformat(value)
     except (TypeError, ValueError):
-        raise InvalidQuery(f"Μη έγκυρη ημερομηνία: {value}") from None
+        raise InvalidQuery(t(f"Invalid date: {value}", f"Μη έγκυρη ημερομηνία: {value}")) from None
 
 
 def _parse_moment(value):
     try:
         moment = datetime.fromisoformat(value)
     except (TypeError, ValueError):
-        raise InvalidQuery(f"Μη έγκυρη ημερομηνία: {value}") from None
+        raise InvalidQuery(t(f"Invalid date: {value}", f"Μη έγκυρη ημερομηνία: {value}")) from None
     if moment.tzinfo:
-        raise InvalidQuery(f"Η ημερομηνία δεν πρέπει να έχει ζώνη ώρας: {value}")
+        raise InvalidQuery(t(f"The date must not have a time zone: {value}", f"Η ημερομηνία δεν πρέπει να έχει ζώνη ώρας: {value}"))
     return moment
 
 
@@ -68,9 +70,9 @@ def _parse_number(value):
     try:
         number = float(value)
     except (TypeError, ValueError):
-        raise InvalidQuery(f"Μη έγκυρος αριθμός: {value}") from None
+        raise InvalidQuery(t(f"Invalid number: {value}", f"Μη έγκυρος αριθμός: {value}")) from None
     if not math.isfinite(number):
-        raise InvalidQuery(f"Μη έγκυρος αριθμός: {value}")
+        raise InvalidQuery(t(f"Invalid number: {value}", f"Μη έγκυρος αριθμός: {value}"))
     return number
 
 
@@ -86,9 +88,9 @@ class _Dataset:
     def column(self, name, *types):
         column = self.by_name.get(name)
         if column is None:
-            raise InvalidQuery(f"Άγνωστη στήλη: {name}")
+            raise InvalidQuery(t(f"Unknown column: {name}", f"Άγνωστη στήλη: {name}"))
         if types and column["type"] not in types:
-            raise InvalidQuery(f"Η στήλη «{name}» δεν έχει κατάλληλο τύπο")
+            raise InvalidQuery(t(f"Column “{name}” does not have a suitable type", f"Η στήλη «{name}» δεν έχει κατάλληλο τύπο"))
         return column
 
     @staticmethod
@@ -143,10 +145,10 @@ class _Dataset:
 
     def aggregate(self, agg, column_name):
         if agg not in AGGREGATES:
-            raise InvalidQuery(f"Άγνωστος υπολογισμός: {agg}")
+            raise InvalidQuery(t(f"Unknown calculation: {agg}", f"Άγνωστος υπολογισμός: {agg}"))
         if column_name is None:
             if agg != "count":
-                raise InvalidQuery("Χρειάζεται στήλη για άθροισμα ή μέσο όρο")
+                raise InvalidQuery(t("A sum or average needs a column", "Χρειάζεται στήλη για άθροισμα ή μέσο όρο"))
             return sql.SQL("count(*)")
         types = () if agg == "count" else ("number",)
         column = self.column(column_name, *types)
@@ -155,7 +157,7 @@ class _Dataset:
     def check_config(self, config):
         """Validates a config and returns it with every key present."""
         if not isinstance(config, dict):
-            raise InvalidQuery("Μη έγκυρες ρυθμίσεις")
+            raise InvalidQuery(t("Invalid settings", "Μη έγκυρες ρυθμίσεις"))
         date_column = config.get("date_column")
         if date_column is not None:
             self.column(date_column, "date")
@@ -165,8 +167,8 @@ class _Dataset:
             self.aggregate(agg, name)
             fmt = kpi.get("format") or "number"
             if fmt not in FORMATS:
-                raise InvalidQuery(f"Άγνωστη μορφή KPI: {fmt}")
-            label = kpi.get("label") or name or "Πλήθος γραμμών"
+                raise InvalidQuery(t(f"Unknown KPI format: {fmt}", f"Άγνωστη μορφή KPI: {fmt}"))
+            label = kpi.get("label") or name or automatic_label(name, agg)
             kpis.append({"column": name, "agg": agg, "label": label, "format": fmt})
         return {"date_column": date_column, "kpis": kpis}
 
@@ -176,7 +178,7 @@ class _Dataset:
             "name": self.row["name"],
             "rows": self.row["row_count"],
             "columns": [{"name": c["name"], "type": c["type"]} for c in self.columns],
-            "config": self.row["config"],
+            "config": {**self.row["config"], "kpis": [translated(k) for k in self.row["config"].get("kpis", [])]},
             "created_at": _iso(self.row["created_at"]),
             "file_type": self.row["file_type"],
             "parent_id": self.row["parent_id"],
@@ -214,11 +216,11 @@ class Database:
             with self._pool.connection() as conn:
                 yield conn
         except psycopg.errors.UndefinedTable:
-            raise NotFound("Το dataset δεν βρέθηκε") from None  # deleted meanwhile
+            raise NotFound(t("Dataset not found", "Το dataset δεν βρέθηκε")) from None  # deleted meanwhile
         except psycopg.errors.ForeignKeyViolation:
-            raise NotFound("Ο χρήστης ή το dataset δεν βρέθηκε") from None
+            raise NotFound(t("User or dataset not found", "Ο χρήστης ή το dataset δεν βρέθηκε")) from None
         except psycopg.DataError as error:
-            raise InvalidQuery("Μη έγκυρη τιμή") from error
+            raise InvalidQuery(t("Invalid value", "Μη έγκυρη τιμή")) from error
 
     def migrate(self):
         """Applies pending migrations. Safe to run on every start."""
@@ -245,7 +247,7 @@ class Database:
                     [name, email.strip(), password_hash],
                 ).fetchone()
         except psycopg.errors.UniqueViolation:
-            raise Conflict("Υπάρχει ήδη λογαριασμός με αυτό το email") from None
+            raise Conflict(t("An account with this email already exists", "Υπάρχει ήδη λογαριασμός με αυτό το email")) from None
 
     def get_user(self, user_id):
         """Returns None when there is no such user."""
@@ -271,14 +273,14 @@ class Database:
                 [name, password_hash, user_id],
             ).fetchone()
         if user is None:
-            raise NotFound("Ο χρήστης δεν βρέθηκε")
+            raise NotFound(t("User not found", "Ο χρήστης δεν βρέθηκε"))
         return user
 
     def delete_user(self, user_id):
         """Also deletes the user's datasets."""
         with self._connection() as conn:
             if not conn.execute("DELETE FROM users WHERE id = %s", [user_id]).rowcount:
-                raise NotFound("Ο χρήστης δεν βρέθηκε")
+                raise NotFound(t("User not found", "Ο χρήστης δεν βρέθηκε"))
 
     # --- datasets --------------------------------------------------------
 
@@ -288,7 +290,7 @@ class Database:
             [dataset_id, user_id],
         ).fetchone()
         if row is None:
-            raise NotFound("Το dataset δεν βρέθηκε")
+            raise NotFound(t("Dataset not found", "Το dataset δεν βρέθηκε"))
         columns = conn.execute(
             "SELECT position, name, type, has_time FROM dataset_columns "
             "WHERE dataset_id = %s ORDER BY position",
@@ -303,17 +305,17 @@ class Database:
         A cleaned version has parent_id and cleaning = {steps, before, after}.
         """
         if file_type not in FILE_TYPES:
-            raise InvalidQuery(f"Άγνωστος τύπος αρχείου: {file_type}")
+            raise InvalidQuery(t(f"Unknown file type: {file_type}", f"Άγνωστος τύπος αρχείου: {file_type}"))
         columns = [
             {"position": i, "name": c["name"], "type": c["type"], "has_time": False}
             for i, c in enumerate(columns)
         ]
         if not columns or len(columns) > MAX_COLUMNS:
-            raise InvalidQuery(f"Το αρχείο πρέπει να έχει από 1 έως {MAX_COLUMNS} στήλες")
+            raise InvalidQuery(t(f"The file must have 1 to {MAX_COLUMNS} columns", f"Το αρχείο πρέπει να έχει από 1 έως {MAX_COLUMNS} στήλες"))
         if len({c["name"] for c in columns}) != len(columns) or not all(c["name"] for c in columns):
-            raise InvalidQuery("Τα ονόματα των στηλών πρέπει να είναι μοναδικά και μη κενά")
+            raise InvalidQuery(t("Column names must be unique and not empty", "Τα ονόματα των στηλών πρέπει να είναι μοναδικά και μη κενά"))
         if any(c["type"] not in SQL_TYPES for c in columns):
-            raise InvalidQuery("Άγνωστος τύπος στήλης")
+            raise InvalidQuery(t("Unknown column type", "Άγνωστος τύπος στήλης"))
 
         def clean(column, value):
             if value is None:
@@ -329,7 +331,7 @@ class Database:
 
         with self._connection() as conn:
             if conn.execute("SELECT 1 FROM users WHERE id = %s", [user_id]).fetchone() is None:
-                raise NotFound("Ο χρήστης δεν βρέθηκε")
+                raise NotFound(t("User not found", "Ο χρήστης δεν βρέθηκε"))
             if parent_id is not None:
                 self._load(conn, user_id, parent_id, lock=True)
             draft = _Dataset({"id": 0}, columns)
@@ -352,7 +354,7 @@ class Database:
             with conn.cursor() as cur, cur.copy(copy_sql) as copy:
                 for values in rows:
                     if len(values) != len(columns):
-                        raise InvalidQuery(f"Λάθος πλήθος τιμών στη γραμμή {count + 1}")
+                        raise InvalidQuery(t(f"Wrong number of values in row {count + 1}", f"Λάθος πλήθος τιμών στη γραμμή {count + 1}"))
                     count += 1
                     copy.write_row([count, *map(clean, columns, values)])
             with conn.cursor() as cur:
@@ -403,7 +405,7 @@ class Database:
                 "DELETE FROM datasets WHERE id = %s AND user_id = %s", [dataset_id, user_id]
             ).rowcount
             if not deleted:
-                raise NotFound("Το dataset δεν βρέθηκε")
+                raise NotFound(t("Dataset not found", "Το dataset δεν βρέθηκε"))
 
     def cleaning_history(self, user_id, dataset_id):
         """How this dataset was made, plus every cleaned version made from it. Newest first."""
@@ -436,7 +438,7 @@ class Database:
         For kind 'delete' pass dataset_id=None: the dataset is gone.
         """
         if kind not in ACTIVITY_KINDS:
-            raise InvalidQuery(f"Άγνωστη ενέργεια: {kind}")
+            raise InvalidQuery(t(f"Unknown activity: {kind}", f"Άγνωστη ενέργεια: {kind}"))
         with self._connection() as conn:
             if dataset_id is not None:
                 self._load(conn, user_id, dataset_id)
@@ -493,7 +495,7 @@ class Database:
                 [report_id, user_id],
             ).fetchone()
         if row is None:
-            raise NotFound("Το report δεν βρέθηκε")
+            raise NotFound(t("Report not found", "Το report δεν βρέθηκε"))
         return _with_iso_date(row)
 
     def delete_report(self, user_id, report_id):
@@ -502,7 +504,7 @@ class Database:
                 "DELETE FROM reports WHERE id = %s AND user_id = %s", [report_id, user_id]
             ).rowcount
         if not deleted:
-            raise NotFound("Το report δεν βρέθηκε")
+            raise NotFound(t("Report not found", "Το report δεν βρέθηκε"))
 
     # --- queries ---------------------------------------------------------
 
@@ -510,7 +512,7 @@ class Database:
     def _period(date_from, date_to):
         start, end = _parse_day(date_from), _parse_day(date_to)
         if start and end and start > end:
-            raise InvalidQuery("Η αρχική ημερομηνία είναι μετά την τελική")
+            raise InvalidQuery(t("The start date is after the end date", "Η αρχική ημερομηνία είναι μετά την τελική"))
         return start, end
 
     def column_values(self, user_id, dataset_id, column, limit=1000):
@@ -527,7 +529,7 @@ class Database:
     def get_rows(self, user_id, dataset_id, page=1, page_size=50,
                  date_from=None, date_to=None, filters=None):
         if page < 1 or page_size < 1:
-            raise InvalidQuery("Μη έγκυρη σελίδα")
+            raise InvalidQuery(t("Invalid page", "Μη έγκυρη σελίδα"))
         period = self._period(date_from, date_to)
         with self._connection() as conn:
             dataset = self._load(conn, user_id, dataset_id)
@@ -588,7 +590,7 @@ class Database:
                     previous = values(*before)
         return [
             {
-                "key": f"kpi_{i}", "label": kpi["label"], "value": now, "format": kpi["format"],
+                "key": f"kpi_{i}", "label": translated(kpi)["label"], "value": now, "format": kpi["format"],
                 "change_pct": (now - old) / abs(old) if now is not None and old else None,
             }
             for i, (kpi, now, old) in enumerate(zip(kpis, current, previous))
@@ -599,8 +601,9 @@ class Database:
         """Labels exist only for periods/categories that have rows."""
         period = self._period(date_from, date_to)
         interval = interval or "day"
+        empty = t("(empty)", "(κενό)")
         if interval not in INTERVALS:
-            raise InvalidQuery(f"Άγνωστο διάστημα: {interval}")
+            raise InvalidQuery(t(f"Unknown interval: {interval}", f"Άγνωστο διάστημα: {interval}"))
         with self._connection() as conn:
             dataset = self._load(conn, user_id, dataset_id)
             column = dataset.column(x, "date", "category")
@@ -611,10 +614,10 @@ class Database:
                     dataset.ident(column), sql.Literal(INTERVALS[interval]))
             else:
                 label = sql.SQL("COALESCE({}, {})").format(
-                    dataset.ident(column), sql.Literal(EMPTY_LABEL))
+                    dataset.ident(column), sql.Literal(empty))
             if group_by:
                 group = sql.SQL("COALESCE({}, {})").format(
-                    dataset.ident(dataset.column(group_by, "category")), sql.Literal(EMPTY_LABEL))
+                    dataset.ident(dataset.column(group_by, "category")), sql.Literal(empty))
             else:
                 group = sql.SQL("''::text")
             rows = conn.execute(
@@ -628,7 +631,7 @@ class Database:
         series = {} if group_by else {"": [None] * len(labels)}
         for r in rows:
             series.setdefault(r["grp"], [None] * len(labels))[index[r["label"]]] = r["value"]
-        name = y or "Πλήθος"
+        name = y or t("Count", "Πλήθος")
         return {
             "labels": labels,
             "series": [{"name": k if group_by else name, "values": series[k]} for k in sorted(series)],

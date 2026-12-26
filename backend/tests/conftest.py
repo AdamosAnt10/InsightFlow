@@ -13,8 +13,15 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
+from insightflow_db.language import set_language  # noqa: E402
 
 BIN = Path(os.environ.get("PG_BIN", r"C:\Program Files\PostgreSQL\18\bin"))
+
+
+@pytest.fixture(autouse=True)
+def english():
+    """Tests that call the code directly start with the default language."""
+    set_language(None)
 
 
 @pytest.fixture(scope="session")
@@ -79,5 +86,10 @@ def other(client):
 
 @pytest.fixture
 def demo(client, user):
+    """The Greek demo data, so that most tests also cover Greek column names."""
     from insightflow_db import demo as data
-    return data.seed(client.app.state.db, user.id)["id"]
+    set_language("el")
+    try:
+        return data.seed(client.app.state.db, user.id)["id"]
+    finally:
+        set_language(None)

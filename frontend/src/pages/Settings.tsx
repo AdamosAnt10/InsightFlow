@@ -6,8 +6,9 @@ import { asOptions, Notice, PageHead, Select } from '../components/ui';
 import { errorText } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { useDataset, useWorkspace } from '../lib/workspace';
+import { t } from '../lib/i18n';
 
-const FORMATS = [{ value: 'number', label: 'Αριθμός' }, { value: 'currency', label: 'Ποσό σε €' }, { value: 'percent', label: 'Ποσοστό' }];
+const FORMATS = [{ value: 'number', label: t('Number', 'Αριθμός') }, { value: 'currency', label: t('Amount in €', 'Ποσό σε €') }, { value: 'percent', label: t('Percent', 'Ποσοστό') }];
 let nextId = 0;
 const withId = (k: KpiConfig) => ({ ...k, id: nextId++ });
 
@@ -33,31 +34,31 @@ function KpiSettings() {
       upsert(await api.updateDataset(dataset.id, {
         config: { date_column: dateColumn || null, kpis: kpis.map(({ id: _id, ...k }) => ({ ...k, label: k.label.trim() })) },
       }));
-      setMessage({ kind: 'ok', text: 'Οι ρυθμίσεις αποθηκεύτηκαν.' });
+      setMessage({ kind: 'ok', text: t('Settings saved.', 'Οι ρυθμίσεις αποθηκεύτηκαν.') });
     } catch (err) { setMessage({ kind: 'error', text: errorText(err) }); } finally { setBusy(false); }
   };
 
   return (
     <form onSubmit={save} className="flex min-w-0 flex-col gap-5">
-      <h2>KPI του «{dataset.name}»</h2>
+      <h2>{t(`KPIs for “${dataset.name}”`, `KPI του «${dataset.name}»`)}</h2>
       <section className="card">
-        <Select label="Στήλη ημερομηνίας" value={dateColumn} onChange={setDateColumn} options={[{ value: '', label: 'Καμία' }, ...asOptions(dates)]} />
-        <p className="hint">Χρησιμοποιείται στα φίλτρα περιόδου, στη σύγκριση των KPI και στις προβλέψεις.</p>
+        <Select label={t('Date column', 'Στήλη ημερομηνίας')} value={dateColumn} onChange={setDateColumn} options={[{ value: '', label: t('None', 'Καμία') }, ...asOptions(dates)]} />
+        <p className="hint">{t('Used for the period filters, the KPI comparison and the forecasts.', 'Χρησιμοποιείται στα φίλτρα περιόδου, στη σύγκριση των KPI και στις προβλέψεις.')}</p>
       </section>
       {kpis.map((k) => (
         <section className="card grid grid-cols-2 items-end md:grid-cols-[2fr_1fr_1fr_1fr_auto]" key={k.id}>
-          <div className="field col-span-2 md:col-span-1"><label htmlFor={`l${k.id}`}>Όνομα</label><input id={`l${k.id}`} required value={k.label} onChange={(e) => patch(k.id, { label: e.target.value })} /></div>
-          <Select label="Υπολογισμός" value={k.agg} onChange={(v) => setAgg(k.id, v as Agg, k.column)} options={aggs} />
-          <Select label="Στήλη" value={k.column ?? ''} onChange={(v) => patch(k.id, { column: v || null })}
-            options={k.agg === 'count' ? [{ value: '', label: 'Όλες οι γραμμές' }, ...asOptions(dataset.columns.map((c) => c.name))] : asOptions(numbers)} />
-          <Select label="Μορφή" value={k.format} onChange={(v) => patch(k.id, { format: v as ValueFormat })} options={FORMATS} />
-          <button type="button" className="btn self-end" aria-label={`Αφαίρεση KPI ${k.label}`} onClick={() => setKpis(kpis.filter((x) => x.id !== k.id))}>Αφαίρεση</button>
+          <div className="field col-span-2 md:col-span-1"><label htmlFor={`l${k.id}`}>{t('Name', 'Όνομα')}</label><input id={`l${k.id}`} required value={k.label} onChange={(e) => patch(k.id, { label: e.target.value })} /></div>
+          <Select label={t('Calculation', 'Υπολογισμός')} value={k.agg} onChange={(v) => setAgg(k.id, v as Agg, k.column)} options={aggs} />
+          <Select label={t('Column', 'Στήλη')} value={k.column ?? ''} onChange={(v) => patch(k.id, { column: v || null })}
+            options={k.agg === 'count' ? [{ value: '', label: t('All rows', 'Όλες οι γραμμές') }, ...asOptions(dataset.columns.map((c) => c.name))] : asOptions(numbers)} />
+          <Select label={t('Format', 'Μορφή')} value={k.format} onChange={(v) => patch(k.id, { format: v as ValueFormat })} options={FORMATS} />
+          <button type="button" className="btn self-end" aria-label={t(`Remove KPI ${k.label}`, `Αφαίρεση KPI ${k.label}`)} onClick={() => setKpis(kpis.filter((x) => x.id !== k.id))}>{t('Remove', 'Αφαίρεση')}</button>
         </section>
       ))}
-      <p className="hint">Στη μορφή «Ποσοστό», η τιμή 0,12 εμφανίζεται ως 12%.</p>
+      <p className="hint">{t('With the “Percent” format, the value 0.12 is shown as 12%.', 'Στη μορφή «Ποσοστό», η τιμή 0,12 εμφανίζεται ως 12%.')}</p>
       <div className="actions">
-        <button type="button" className="btn" onClick={() => setKpis([...kpis, withId({ column: null, agg: 'count', label: '', format: 'number' })])}>Προσθήκη KPI</button>
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
+        <button type="button" className="btn" onClick={() => setKpis([...kpis, withId({ column: null, agg: 'count', label: '', format: 'number' })])}>{t('Add KPI', 'Προσθήκη KPI')}</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? t('Saving…', 'Αποθηκεύεται…') : t('Save', 'Αποθήκευση')}</button>
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
     </form>
@@ -73,15 +74,15 @@ function Profile() {
   const [message, setMessage] = useState<Message>(null);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setMessage(null);
-    try { updateUser(await api.updateMe(name.trim())); setMessage({ kind: 'ok', text: 'Το προφίλ αποθηκεύτηκε.' }); }
+    try { updateUser(await api.updateMe(name.trim())); setMessage({ kind: 'ok', text: t('Profile saved.', 'Το προφίλ αποθηκεύτηκε.') }); }
     catch (err) { setMessage({ kind: 'error', text: errorText(err) }); } finally { setBusy(false); }
   };
   return (
     <form className="card" onSubmit={save}>
-      <h2>Προφίλ</h2>
-      <div className="field"><label htmlFor="p-name">Όνομα</label><input id="p-name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <h2>{t('Profile', 'Προφίλ')}</h2>
+      <div className="field"><label htmlFor="p-name">{t('Name', 'Όνομα')}</label><input id="p-name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field"><label htmlFor="p-email">Email</label><input id="p-email" value={user?.email ?? ''} disabled /></div>
-      <button className="btn btn-primary" disabled={busy || !name.trim()}>Αποθήκευση</button>
+      <button className="btn btn-primary" disabled={busy || !name.trim()}>{t('Save', 'Αποθήκευση')}</button>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
     </form>
   );
@@ -94,18 +95,18 @@ function Password() {
     e.preventDefault();
     const form = e.currentTarget;
     const get = (k: string) => String(new FormData(form).get(k) ?? '');
-    if (get('new') !== get('repeat')) return setMessage({ kind: 'error', text: 'Οι δύο νέοι κωδικοί δεν είναι ίδιοι.' });
+    if (get('new') !== get('repeat')) return setMessage({ kind: 'error', text: t('The two new passwords do not match.', 'Οι δύο νέοι κωδικοί δεν είναι ίδιοι.') });
     setBusy(true); setMessage(null);
-    try { await api.changePassword(get('current'), get('new')); form.reset(); setMessage({ kind: 'ok', text: 'Ο κωδικός άλλαξε.' }); }
+    try { await api.changePassword(get('current'), get('new')); form.reset(); setMessage({ kind: 'ok', text: t('Password changed.', 'Ο κωδικός άλλαξε.') }); }
     catch (err) { setMessage({ kind: 'error', text: errorText(err) }); } finally { setBusy(false); }
   };
   return (
     <form className="card" onSubmit={save}>
-      <h2>Αλλαγή κωδικού</h2>
-      <div className="field"><label htmlFor="pw-c">Τρέχων κωδικός</label><input id="pw-c" name="current" type="password" autoComplete="current-password" required /></div>
-      <div className="field"><label htmlFor="pw-n">Νέος κωδικός (τουλάχιστον 8 χαρακτήρες)</label><input id="pw-n" name="new" type="password" autoComplete="new-password" minLength={8} required /></div>
-      <div className="field"><label htmlFor="pw-r">Επανάληψη νέου κωδικού</label><input id="pw-r" name="repeat" type="password" autoComplete="new-password" minLength={8} required /></div>
-      <button className="btn btn-primary" disabled={busy}>Αλλαγή κωδικού</button>
+      <h2>{t('Change password', 'Αλλαγή κωδικού')}</h2>
+      <div className="field"><label htmlFor="pw-c">{t('Current password', 'Τρέχων κωδικός')}</label><input id="pw-c" name="current" type="password" autoComplete="current-password" required /></div>
+      <div className="field"><label htmlFor="pw-n">{t('New password (at least 8 characters)', 'Νέος κωδικός (τουλάχιστον 8 χαρακτήρες)')}</label><input id="pw-n" name="new" type="password" autoComplete="new-password" minLength={8} required /></div>
+      <div className="field"><label htmlFor="pw-r">{t('Repeat new password', 'Επανάληψη νέου κωδικού')}</label><input id="pw-r" name="repeat" type="password" autoComplete="new-password" minLength={8} required /></div>
+      <button className="btn btn-primary" disabled={busy}>{t('Change password', 'Αλλαγή κωδικού')}</button>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
     </form>
   );
@@ -115,7 +116,7 @@ export function Settings() {
   const { dataset } = useWorkspace();
   return (
     <>
-      <PageHead icon="settings" title="Ρυθμίσεις" />
+      <PageHead icon="settings" title={t('Settings', 'Ρυθμίσεις')} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,460px),1fr))] items-start gap-5"><Profile /><Password /></div>
       {dataset && <KpiSettings key={dataset.id} />}
     </>

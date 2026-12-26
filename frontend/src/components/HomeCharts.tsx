@@ -8,10 +8,11 @@ import type { Agg, Dataset, ValueFormat } from '../services/types';
 import { PieView } from './AnalyticsCharts';
 import { axis, ChartFrame, margin } from './Charts';
 import { Icon } from './Icon';
+import { t } from '../lib/i18n';
 import { asOptions, Loadable } from './ui';
 
 interface Measure { label: string; agg: Agg; y?: string; format: ValueFormat }
-const ROWS: Measure = { label: 'Πλήθος γραμμών', agg: 'count', format: 'number' };
+const ROWS: Measure = { label: t('Row count', 'Πλήθος γραμμών'), agg: 'count', format: 'number' };
 
 /** Το πρώτο KPI του dataset που μετρά μια αριθμητική στήλη, αλλιώς το πλήθος γραμμών. */
 function mainMeasure(d: Dataset): Measure {
@@ -47,18 +48,18 @@ export function TrendCard({ dataset }: { dataset: Dataset }) {
   const monthly = q.data?.monthly ?? true;
   return (
     <section className="card">
-      <CardHead icon="bars" title={`Τάση: ${m.label}`} label="Περίοδος τάσης" value={months} onChange={setMonths}
-        options={monthly && date ? [{ value: '6', label: 'Τελευταίοι 6 μήνες' }, { value: '12', label: 'Τελευταίοι 12 μήνες' }, { value: '', label: 'Όλοι οι μήνες' }] : []} />
-      {!date && <p className="empty">Το dataset δεν έχει στήλη ημερομηνίας, οπότε δεν υπάρχει τάση για εμφάνιση.</p>}
+      <CardHead icon="bars" title={`${t('Trend', 'Τάση')}: ${m.label}`} label={t('Trend period', 'Περίοδος τάσης')} value={months} onChange={setMonths}
+        options={monthly && date ? [{ value: '6', label: t('Last 6 months', 'Τελευταίοι 6 μήνες') }, { value: '12', label: t('Last 12 months', 'Τελευταίοι 12 μήνες') }, { value: '', label: t('All months', 'Όλοι οι μήνες') }] : []} />
+      {!date && <p className="empty">{t('The dataset has no date column, so there is no trend to show.', 'Το dataset δεν έχει στήλη ημερομηνίας, οπότε δεν υπάρχει τάση για εμφάνιση.')}</p>}
       <Loadable query={q} height={290}>
         {({ data }) => {
           const last = data.labels[data.labels.length - 1];
           const from = monthly && months && last ? monthsBefore(last.slice(0, 7), Number(months) - 1) : '';
           const points = data.labels.map((label, i) => ({ label, value: data.series[0]?.values[i] ?? null })).filter((p) => p.label >= from);
-          if (!points.length) return <p className="empty">Δεν υπάρχουν δεδομένα με ημερομηνία.</p>;
+          if (!points.length) return <p className="empty">{t('There is no data with a date.', 'Δεν υπάρχουν δεδομένα με ημερομηνία.')}</p>;
           return (
-            <ChartFrame head={[monthly ? 'Μήνας' : 'Ημέρα', m.label]} rows={points.map((p) => [formatLabel(p.label, monthly), formatValue(p.value, m.format)])}
-              legend={<span className="hint">Ανά {monthly ? 'μήνα' : 'ημέρα'}</span>}
+            <ChartFrame head={[monthly ? t('Month', 'Μήνας') : t('Day', 'Ημέρα'), m.label]} rows={points.map((p) => [formatLabel(p.label, monthly), formatValue(p.value, m.format)])}
+              legend={<span className="hint">{monthly ? t('By month', 'Ανά μήνα') : t('By day', 'Ανά ημέρα')}</span>}
               chart={
                 <ResponsiveContainer width="100%" height={270}>
                   <AreaChart data={points} margin={{ ...margin, right: 24 }}>
@@ -101,8 +102,8 @@ export function ShareCard({ dataset }: { dataset: Dataset }) {
   const column = chosen || q.data?.column || '';
   return (
     <section className="card">
-      <CardHead icon="pie" title={column ? `${m.label} ανά ${column}` : 'Μερίδια ανά κατηγορία'} label="Στήλη κατηγορίας" value={column} onChange={setChosen} options={asOptions(categories)} />
-      {!categories.length && <p className="empty">Το dataset δεν έχει στήλη κατηγορίας, οπότε δεν υπάρχουν μερίδια για εμφάνιση.</p>}
+      <CardHead icon="pie" title={column ? `${m.label} ${t('by', 'ανά')} ${column}` : t('Share by category', 'Μερίδια ανά κατηγορία')} label={t('Category column', 'Στήλη κατηγορίας')} value={column} onChange={setChosen} options={asOptions(categories)} />
+      {!categories.length && <p className="empty">{t('The dataset has no category column, so there are no shares to show.', 'Το dataset δεν έχει στήλη κατηγορίας, οπότε δεν υπάρχουν μερίδια για εμφάνιση.')}</p>}
       <Loadable query={q} height={290}>
         {(d) => <PieView data={d.data} measure={m.label} xLabel={d.column} format={m.format} center={(total) => formatCompact(total, m.format)} />}
       </Loadable>

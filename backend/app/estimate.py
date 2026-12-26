@@ -6,6 +6,8 @@ from collections import OrderedDict
 import numpy as np
 import pandas as pd
 
+from insightflow_db.language import t
+
 from .errors import BadData
 from .ingest import ID_NAME
 from .stats import column as pick
@@ -50,7 +52,7 @@ def _features(frame, columns, target, names):
     for name in dict.fromkeys(names):
         values = pick(frame, columns, name, "number", "category").dropna()
         if name == target:
-            raise BadData("Η στήλη που εκτιμάται δεν μπορεί να είναι και στα στοιχεία")
+            raise BadData(t("The column to estimate cannot also be one of the inputs", "Η στήλη που εκτιμάται δεν μπορεί να είναι και στα στοιχεία"))
         number = types[name] == "number"
         unusable = values.nunique() < 2 or (not number and values.nunique() > MAX_CATEGORIES)
         if unusable or len(used) == MAX_FEATURES or (automatic and number and _is_id(name, values)):
@@ -62,8 +64,10 @@ def _features(frame, columns, target, names):
             options = values.value_counts().index.tolist()
             used.append({"name": name, "type": "category", "options": options, "typical": options[0]})
     if not used:
-        raise BadData("Δεν υπάρχει στήλη που να μπορεί να χρησιμοποιηθεί για την εκτίμηση. "
-                      "Στήλες κειμένου με πάνω από 50 διαφορετικές τιμές δεν μετράνε")
+        raise BadData(t("No column can be used for the estimate. "
+                        "Text columns with more than 50 different values do not count",
+                        "Δεν υπάρχει στήλη που να μπορεί να χρησιμοποιηθεί για την εκτίμηση. "
+                        "Στήλες κειμένου με πάνω από 50 διαφορετικές τιμές δεν μετράνε"))
     return used, skipped
 
 
@@ -73,9 +77,9 @@ class Estimator:
         frame = frame.drop_duplicates()  # a copy of a row would make the test too easy
         frame = frame[frame[target].notna()]
         if len(frame) < MIN_ROWS:
-            raise BadData(f"Χρειάζονται τουλάχιστον {MIN_ROWS} διαφορετικές γραμμές με τιμή στη στήλη «{target}»")
+            raise BadData(t(f"At least {MIN_ROWS} different rows with a value in column “{target}” are needed", f"Χρειάζονται τουλάχιστον {MIN_ROWS} διαφορετικές γραμμές με τιμή στη στήλη «{target}»"))
         if frame[target].nunique() < 3:
-            raise BadData(f"Η στήλη «{target}» έχει πολύ λίγες διαφορετικές τιμές")
+            raise BadData(t(f"Column “{target}” has too few different values", f"Η στήλη «{target}» έχει πολύ λίγες διαφορετικές τιμές"))
         if len(frame) > MAX_ROWS:
             frame = frame.sample(MAX_ROWS, random_state=0)
         self.target, self.rows = target, len(frame)
@@ -163,16 +167,16 @@ class Estimator:
         row, outside = {}, []
         for name, value in values.items():
             if name not in known:
-                raise BadData(f"Άγνωστη στήλη: {name}")
+                raise BadData(t(f"Unknown column: {name}", f"Άγνωστη στήλη: {name}"))
         for name, f in known.items():
             value = values.get(name)
             if value is not None and f["type"] == "number":
                 if isinstance(value, str) or not math.isfinite(value):
-                    raise BadData(f"Η στήλη «{name}» χρειάζεται αριθμό")
+                    raise BadData(t(f"Column “{name}” needs a number", f"Η στήλη «{name}» χρειάζεται αριθμό"))
                 if not f["min"] <= value <= f["max"]:
                     outside.append(name)
             elif value is not None and value not in f["options"]:
-                raise BadData(f"Η τιμή «{value}» δεν υπάρχει στη στήλη «{name}»")
+                raise BadData(t(f"Column “{name}” has no value “{value}”", f"Η τιμή «{value}» δεν υπάρχει στη στήλη «{name}»"))
             row[name] = [value]
         result = float(self.model.predict(self._encode(pd.DataFrame(row, dtype=object)))[0])
         result = max(result, self.floor)

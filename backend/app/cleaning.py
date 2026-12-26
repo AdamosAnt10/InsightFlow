@@ -4,9 +4,11 @@ from typing import Annotated, Literal
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from insightflow_db.labels import rename_label
+from insightflow_db.language import t
+
 from .convert import clean_text, convert, to_dates, to_numbers
 from .errors import BadData
-from .ingest import AUTO_LABELS
 from .stats import column as pick
 
 ColumnType = Literal["number", "date", "category"]
@@ -64,12 +66,12 @@ Step = Annotated[
 def _filter_mask(series, type_, step):
     if step.operator == "contains":
         if type_ != "category":
-            raise BadData("Το «περιέχει» ισχύει μόνο για στήλες κειμένου")
+            raise BadData(t("“Contains” only works on text columns", "Το «περιέχει» ισχύει μόνο για στήλες κειμένου"))
         needle = str(step.value).casefold()
         return series.map(lambda v: isinstance(v, str) and needle in v.casefold()).astype(bool)
     if type_ == "category":
         if step.operator not in ("eq", "ne"):
-            raise BadData("Η σύγκριση μεγαλύτερο/μικρότερο ισχύει μόνο για αριθμούς και ημερομηνίες")
+            raise BadData(t("Greater/less than only works on numbers and dates", "Η σύγκριση μεγαλύτερο/μικρότερο ισχύει μόνο για αριθμούς και ημερομηνίες"))
         value = str(int(step.value)) if isinstance(step.value, float) and step.value.is_integer() else str(step.value)
     elif type_ == "number" and isinstance(step.value, float):
         value = step.value
@@ -77,7 +79,7 @@ def _filter_mask(series, type_, step):
         text = clean_text(pd.Series([str(step.value)], dtype=object))
         value = (to_numbers(text) if type_ == "number" else to_dates(text)).iloc[0]
         if pd.isna(value):
-            raise BadData(f"Μη έγκυρη τιμή φίλτρου: {step.value}")
+            raise BadData(t(f"Invalid filter value: {step.value}", f"Μη έγκυρη τιμή φίλτρου: {step.value}"))
     return getattr(series, {"gte": "ge", "lte": "le"}.get(step.operator, step.operator))(value).astype(bool)
 
 
@@ -93,18 +95,18 @@ def _apply(frame, types, config, step):
     series = pick(frame, _columns(types), name)
     if step.op == "fill_missing":
         if step.method != "mode" and types[name] != "number":
-            raise BadData("Μέσος όρος και διάμεσος ισχύουν μόνο για στήλες αριθμών")
+            raise BadData(t("Mean and median only work on number columns", "Μέσος όρος και διάμεσος ισχύουν μόνο για στήλες αριθμών"))
         filled = series.dropna()
         if filled.empty:
-            raise BadData(f"Η στήλη «{name}» δεν έχει τιμές για να συμπληρωθεί")
+            raise BadData(t(f"Column “{name}” has no values to fill from", f"Η στήλη «{name}» δεν έχει τιμές για να συμπληρωθεί"))
         value = filled.mode().iloc[0] if step.method == "mode" else getattr(filled, step.method)()
         return frame.assign(**{name: series.where(series.notna(), value)})
     if step.op == "rename_column":
         new = " ".join(step.new_name.replace("\x00", "").split())
         if not new:
-            raise BadData("Το νέο όνομα στήλης είναι κενό")
+            raise BadData(t("The new column name is empty", "Το νέο όνομα στήλης είναι κενό"))
         if new != name and new in types:
-            raise BadData(f"Υπάρχει ήδη στήλη «{new}»")
+            raise BadData(t(f"There is already a column “{new}”", f"Υπάρχει ήδη στήλη «{new}»"))
         renamed = {new if k == name else k: v for k, v in types.items()}
         types.clear()
         types.update(renamed)
@@ -113,10 +115,7 @@ def _apply(frame, types, config, step):
         for kpi in config["kpis"]:
             if kpi["column"] == name:
                 kpi["column"] = new
-                for prefix in AUTO_LABELS:  # a label the user wrote stays as it is
-                    if kpi.get("label") == prefix + name:
-                        kpi["label"] = prefix + new
-                        break
+                kpi["label"] = rename_label(kpi.get("label"), name, new)
         return frame.rename(columns={name: new})
     if step.op == "change_type":
         old, types[name] = types[name], step.type
@@ -144,9 +143,9 @@ def clean(frame, columns, config, steps):
         try:
             frame = _apply(frame, types, config, step)
         except BadData as error:
-            raise BadData(f"Βήμα {i}: {error}") from None
+            raise BadData(t(f"Step {i}: {error}", f"Βήμα {i}: {error}")) from None
     if frame.empty or not types:
-        raise BadData("Ο καθαρισμός δεν αφήνει καθόλου δεδομένα")
+        raise BadData(t("The cleaning leaves no data at all", "Ο καθαρισμός δεν αφήνει καθόλου δεδομένα"))
     if types.get(config["date_column"]) != "date":
         config["date_column"] = None
     config["kpis"] = [k for k in config["kpis"]

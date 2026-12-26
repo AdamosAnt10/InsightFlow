@@ -7,6 +7,8 @@ from app.cleaning import RenameColumn, clean
 @pytest.mark.parametrize("label,expected", [
     ("Σύνολο: Έσοδα", "Σύνολο: Τζίρος"),
     ("Μέσος όρος: Έσοδα", "Μέσος όρος: Τζίρος"),
+    ("Total: Έσοδα", "Total: Τζίρος"),
+    ("Average: Έσοδα", "Average: Τζίρος"),
     ("Έσοδα", "Τζίρος"),
     ("Τα Έσοδα μου", "Τα Έσοδα μου"),
 ])

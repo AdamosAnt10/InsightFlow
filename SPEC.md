@@ -27,6 +27,7 @@ endpoints (π.χ. `/analytics/{id}/kpis`, `/datasets/upload`), ισχύουν τ
 ## Νέα endpoints, φάση Α
 
 Βάση `/api`, JSON, Bearer token. Σφάλματα `{detail}`: 401, 404 (και για ξένο dataset), 409, 422.
+Γλώσσα κειμένων από το `Accept-Language`: `en` (προεπιλογή) ή `el`.
 Τα ποσοστά είναι κλάσματα (0.12 = 12%). Κενές τιμές = `null`, ποτέ NaN.
 
 ### Λογαριασμός

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { errorText } from '../lib/format';
 import { useWorkspace } from '../lib/workspace';
 import { api } from '../services/client';
+import { t } from '../lib/i18n';
 import { Notice } from './ui';
 
 /** Φορτώνει τις demo πωλήσεις, για όποιον δεν έχει πρόχειρο δικό του αρχείο. */
@@ -18,7 +19,7 @@ export function DemoButton({ onDone }: { onDone?: () => void }) {
   };
   return (
     <>
-      <button type="button" className="btn self-center" disabled={busy} onClick={load}>{busy ? 'Φορτώνονται…' : 'Δοκίμασε με έτοιμα δεδομένα'}</button>
+      <button type="button" className="btn self-center" disabled={busy} onClick={load}>{busy ? t('Loading…', 'Φορτώνονται…') : t('Try with sample data', 'Δοκίμασε με έτοιμα δεδομένα')}</button>
       {error && <Notice kind="error">{error}</Notice>}
     </>
   );

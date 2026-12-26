@@ -7,6 +7,9 @@ import pandas as pd
 from fpdf import FPDF
 from fpdf.enums import MethodReturnValue
 
+from insightflow_db.labels import automatic_label
+from insightflow_db.language import language, set_language, t
+
 from .errors import BadData
 
 FONTS = Path(__file__).parent / "fonts"
@@ -14,7 +17,6 @@ MAX_BARS = 10
 MAX_GROUPS = 50
 NAVY, BLUE, INK, MUTED = (20, 28, 54), (37, 125, 224), (23, 32, 58), (92, 103, 133)
 LINE, WASH = (222, 228, 240), (243, 246, 253)
-AGG_LABEL = {"sum": "Άθροισμα", "avg": "Μέσος όρος"}
 
 
 # --- snapshot ------------------------------------------------------------
@@ -23,8 +25,9 @@ def _measure(dataset):
     """The first KPI over a column, otherwise the number of rows."""
     for kpi in dataset.info["config"]["kpis"]:
         if kpi["column"] and kpi["agg"] != "count":
-            return {"y": kpi["column"], "agg": kpi["agg"]}, f"{AGG_LABEL[kpi['agg']]}: {kpi['column']}", kpi["format"]
-    return {"y": None, "agg": "count"}, "Πλήθος γραμμών", "number"
+            name = t("Sum", "Άθροισμα") if kpi["agg"] == "sum" else t("Average", "Μέσος όρος")
+            return {"y": kpi["column"], "agg": kpi["agg"]}, f"{name}: {kpi['column']}", kpi["format"]
+    return {"y": None, "agg": "count"}, automatic_label(None, "count"), "number"
 
 
 def _without_gaps(labels, values, interval, empty):
@@ -46,7 +49,7 @@ def snapshot(dataset, scope):
 
     rows = dataset.db.get_rows(dataset.user_id, dataset.id, page=1, page_size=1, **scope)["total"]
     if not rows:
-        raise BadData("Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα")
+        raise BadData(t("There is no data for these filters", "Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα"))
     measure, label, value_format = _measure(dataset)
     charts, period = [], None
     date_column = dataset.info["config"]["date_column"]
@@ -57,7 +60,8 @@ def snapshot(dataset, scope):
             interval = "month" if len(pd.period_range(days[0][:7], days[-1][:7], freq="M")) >= 3 else "day"
             labels, values = _without_gaps(*chart(date_column, interval, **measure), interval,
                                            None if measure["agg"] == "avg" else 0)
-            charts.append({"kind": "line", "title": f"{label} ανά {'μήνα' if interval == 'month' else 'ημέρα'}",
+            by = t("by month", "ανά μήνα") if interval == "month" else t("by day", "ανά ημέρα")
+            charts.append({"kind": "line", "title": f"{label} {by}",
                            "format": value_format, "labels": labels, "values": values, "total": len(labels)})
     for column in dataset.columns:
         if column["type"] != "category" or sum(c["kind"] == "bar" for c in charts) == 3:
@@ -67,10 +71,11 @@ def snapshot(dataset, scope):
             continue  # one value says nothing, and many may be names or codes
         ranked = sorted(((n, v) for n, v in zip(labels, values) if v is not None), key=lambda i: i[1], reverse=True)
         if ranked:
-            charts.append({"kind": "bar", "title": f"{label} ανά {column['name']}", "format": value_format,
+            charts.append({"kind": "bar", "title": f"{label} {t('by', 'ανά')} {column['name']}", "format": value_format,
                            "labels": [n for n, _ in ranked[:MAX_BARS]], "values": [v for _, v in ranked[:MAX_BARS]],
                            "total": len(ranked)})
     return {
+        "language": language(),
         "rows": rows,
         "period": period,
         "scope": {"from": scope["date_from"], "to": scope["date_to"],
@@ -81,28 +86,33 @@ def snapshot(dataset, scope):
     }
 
 
-# --- Greek formats -------------------------------------------------------
+# --- formats -------------------------------------------------------------
+
+def _localized(text):
+    """1,234.56 as it is written in the current language."""
+    return t(text, text.replace(",", " ").replace(".", ",").replace(" ", "."))
+
 
 def _number(value, decimals=2):
     text = f"{value:,.{decimals}f}"
     if decimals:
         text = text.rstrip("0").rstrip(".")
-    return text.replace(",", " ").replace(".", ",").replace(" ", ".")
+    return _localized(text)
 
 
 def _value(value, kind):
     if value is None:
         return "–"
     if kind == "currency":
-        text = f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
-        return f"{text} €"
+        text = _localized(f"{abs(value):,.2f}")
+        return ("-" if value < 0 else "") + t(f"€{text}", f"{text} €")
     return f"{_number(value * 100, 1)}%" if kind == "percent" else _number(value)
 
 
 def _short(value, kind):
     if kind == "percent":
         return _value(value, kind)
-    for size, unit in ((1e9, " δισ."), (1e6, " εκ."), (1e4, " χιλ.")):
+    for size, unit in ((1e9, t("B", " δισ.")), (1e6, t("M", " εκ.")), (1e4, t("K", " χιλ."))):
         if abs(value) >= size:
             return _number(value / (1000 if size == 1e4 else size), 1) + unit
     return _number(value)
@@ -154,7 +164,7 @@ class _Report(FPDF):
     def footer(self):
         self.set_y(-14)
         self.style(8, MUTED)
-        self.cell(0, 5, f"Σελίδα {self.page_no()} από {{nb}}", align="R")
+        self.cell(0, 5, t(f"Page {self.page_no()} of {{nb}}", f"Σελίδα {self.page_no()} από {{nb}}"), align="R")
 
     def fit(self, text, width):
         """The text on one line, cut with … when it is too long."""
@@ -197,8 +207,9 @@ class _Report(FPDF):
                 if kpi["change_pct"] is not None:
                     sign = "+" if kpi["change_pct"] > 0 else ""
                     self.style(6.5, MUTED)
+                    change = f"{sign}{_value(kpi['change_pct'], 'percent')}"
                     self.text(left + 4, top + 19, self.fit(
-                        f"{sign}{_value(kpi['change_pct'], 'percent')} από προηγ. περίοδο", width - 8))
+                        f"{change} {t('vs previous period', 'από προηγ. περίοδο')}", width - 8))
             self.set_y(top + height + gap)
 
     def bars(self, chart):
@@ -220,7 +231,8 @@ class _Report(FPDF):
             self.set_y(top + height)
         if chart["total"] > len(chart["labels"]):
             self.style(8, MUTED)
-            self.cell(0, 6, f"Οι {len(chart['labels'])} μεγαλύτερες από {chart['total']} τιμές.",
+            shown, total = len(chart["labels"]), chart["total"]
+            self.cell(0, 6, t(f"The {shown} largest of {total} values.", f"Οι {shown} μεγαλύτερες από {total} τιμές."),
                       new_x="LMARGIN", new_y="NEXT")
 
     def line_chart(self, chart):
@@ -266,28 +278,39 @@ class _Report(FPDF):
 
 
 def to_pdf(report):
+    """In the language of the snapshot. Reports from before it was stored are Greek."""
+    before = language()
+    set_language(report["content"].get("language", "el"))
+    try:
+        return _draw(report)
+    finally:
+        set_language(before)
+
+
+def _draw(report):
     content, scope = report["content"], report["content"]["scope"]
     pdf = _Report(report["title"])
     pdf.style(18, INK, True)
     pdf.paragraph(report["title"], 9)
     pdf.ln(1)
     pdf.style(9, MUTED)
+    unit = t("row", "γραμμή") if content["rows"] == 1 else t("rows", "γραμμές")
     created = datetime.fromisoformat(report["created_at"]).astimezone()
-    pdf.paragraph(f"{report['dataset_name']} · {_number(content['rows'], 0)} γραμμές · {created:%d/%m/%Y}")
+    pdf.paragraph(f"{report['dataset_name']} · {_number(content['rows'], 0)} {unit} · {created:%d/%m/%Y}")
     if content["period"]:
         first, last = content["period"]
-        pdf.paragraph(f"Δεδομένα από {_day(first)} έως {_day(last)}")
-    chosen = [f"από {_day(scope['from'])}"] if scope["from"] else []
-    chosen += [f"έως {_day(scope['to'])}"] if scope["to"] else []
+        pdf.paragraph(t(f"Data from {_day(first)} to {_day(last)}", f"Δεδομένα από {_day(first)} έως {_day(last)}"))
+    chosen = [f"{t('from', 'από')} {_day(scope['from'])}"] if scope["from"] else []
+    chosen += [f"{t('to', 'έως')} {_day(scope['to'])}"] if scope["to"] else []
     chosen += [f"{f['column']}: {f['value']}" for f in scope["filters"]]
     if chosen:
-        pdf.paragraph("Φίλτρα: " + ", ".join(chosen))
+        pdf.paragraph(t("Filters: ", "Φίλτρα: ") + ", ".join(chosen))
 
     if content["kpis"]:
-        pdf.heading("Βασικοί δείκτες", 23)
+        pdf.heading(t("Key figures", "Βασικοί δείκτες"), 23)
         pdf.kpis(content["kpis"])
     if content["insights"]:
-        pdf.heading("Σύνοψη από AI", 20)
+        pdf.heading(t("AI summary", "Σύνοψη από AI"), 20)
         pdf.style(9.5)
         pdf.paragraph(content["insights"]["summary"])
         for highlight in content["insights"]["highlights"]:
@@ -300,7 +323,7 @@ def to_pdf(report):
             pdf.paragraph(highlight, indent=5)
         pdf.ln(1.5)
         pdf.style(8, MUTED)
-        pdf.paragraph("Το κείμενο γράφτηκε από AI και μπορεί να έχει λάθη.")
+        pdf.paragraph(t("This text was written by AI and may contain mistakes.", "Το κείμενο γράφτηκε από AI και μπορεί να έχει λάθη."))
     for chart in content["charts"]:
         line = chart["kind"] == "line"
         pdf.heading(chart["title"], 64 if line else 7.5 * len(chart["labels"]) + 6)

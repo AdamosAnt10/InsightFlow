@@ -63,7 +63,7 @@ def test_login_and_register_limits(demo_client):
             "name": "x", "email": f"limit{n}@example.com", "password": "test-pass-1"})
     assert [register("2001:db8::1", n).status_code for n in range(5)] == [201] * 5
     refused = register("2001:db8::2", 6)  # same /64
-    assert refused.status_code == 429 and "λεπτά" in refused.json()["detail"]
+    assert refused.status_code == 429 and refused.json()["detail"] == "Too many attempts. Try again in 60 minutes"
     assert register("2001:db8:1::1", 6).status_code == 201
 
 

@@ -26,9 +26,9 @@ def load_settings():
     env = os.environ
     missing = [name for name in ("DATABASE_URL", "JWT_SECRET") if not env.get(name)]
     if missing:
-        raise RuntimeError(f"Λείπουν ρυθμίσεις από το .env: {', '.join(missing)}")
+        raise RuntimeError(f"Missing settings in .env: {', '.join(missing)}")
     if len(env["JWT_SECRET"]) < 32:
-        raise RuntimeError("Το JWT_SECRET πρέπει να έχει τουλάχιστον 32 χαρακτήρες")
+        raise RuntimeError("JWT_SECRET must have at least 32 characters")
     password = env.get("DATABASE_PASSWORD")
     dsn = make_conninfo(env["DATABASE_URL"], **({"password": password} if password else {}))
     return Settings(

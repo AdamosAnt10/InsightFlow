@@ -1,8 +1,8 @@
 # InsightFlow backend
 
-FastAPI, Pandas/NumPy, scikit-learn και Claude ή Gemini API. Όλη η SQL είναι στο πακέτο `insightflow_db`.
+FastAPI, Pandas/NumPy, scikit-learn and the Claude or Gemini API. All SQL is in the `insightflow_db` package.
 
-## Εγκατάσταση (μία φορά, Python 3.11+)
+## Setup (once, Python 3.11+)
 
 ```powershell
 python -m venv .venv
@@ -16,31 +16,31 @@ python -m venv .venv
 .venv\Scripts\python create_env.py
 ```
 
-Μετά άνοιξε το `.env` και συμπλήρωσε:
+Then open `.env` and fill in:
 
-| Ρύθμιση | Τι είναι |
+| Setting | What it is |
 |---|---|
-| `DATABASE_PASSWORD` | Ο κωδικός του ρόλου `insightflow` στην PostgreSQL, μέσα στα μονά εισαγωγικά |
-| `ANTHROPIC_API_KEY` | Προαιρετικό: κλειδί του Claude API. Χωρίς κανένα κλειδί το AI μένει ανενεργό |
-| `GEMINI_API_KEY` | Προαιρετικό: κλειδί του Gemini API. Χρησιμοποιείται όταν λείπει το `ANTHROPIC_API_KEY` |
-| `INSIGHTFLOW_DB_PATH` | Ο φάκελος που **περιέχει** το `insightflow_db`, αν δεν είναι δίπλα στο `app` |
-| `FRONTEND_DIR` | Ο φάκελος `dist` του frontend. Κενό = μόνο το API |
+| `DATABASE_PASSWORD` | The password of the `insightflow` role in PostgreSQL, inside the single quotes |
+| `ANTHROPIC_API_KEY` | Optional: a Claude API key. Without any key the AI stays off |
+| `GEMINI_API_KEY` | Optional: a Gemini API key. Used when there is no `ANTHROPIC_API_KEY` |
+| `INSIGHTFLOW_DB_PATH` | The folder that **contains** `insightflow_db`, if it is not next to `app` |
+| `FRONTEND_DIR` | The `dist` folder of the frontend. Empty = only the API |
 
-Το `.env` έχει κωδικούς: μην το στείλεις πουθενά και μην το βάλεις στο Git.
+`.env` contains passwords: do not send it anywhere and do not add it to Git.
 
-## Εκκίνηση
+## Start
 
 ```powershell
 .venv\Scripts\python -m uvicorn app.main:create_app --factory --port 8000
 ```
 
-Εφαρμογή: http://localhost:8000. Τεκμηρίωση API: http://localhost:8000/docs.
-Οι πίνακες της βάσης δημιουργούνται αυτόματα.
+App: http://localhost:8000. API documentation: http://localhost:8000/docs.
+The database tables are created automatically.
 
 ## Tests
 
-Σηκώνουν προσωρινή PostgreSQL, δεν αγγίζουν τη βάση σου και δεν καλούν κανένα AI API.
-Χρειάζονται το `INSIGHTFLOW_DB_PATH` (ή το πακέτο δίπλα στο `app`).
+They start a temporary PostgreSQL, do not touch your database and do not call any AI API.
+They need `INSIGHTFLOW_DB_PATH` (or the package next to `app`).
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -50,24 +50,34 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
-## AI και δεδομένα
+## Languages
 
-Στο Claude ή στο Gemini API στέλνονται μόνο συγκεντρωτικά στοιχεία: ονόματα στηλών, στατιστικά, KPI, σύνολα ανά
-κατηγορία και ανά μήνα. Δεν στέλνονται γραμμές, ούτε τιμές από στήλες κειμένου με πάνω από 50
-διαφορετικές τιμές (π.χ. ονόματα, email). Το μοντέλο ορίζεται στο `AI_MODEL` ή στο
-`GEMINI_MODEL`. Στη δωρεάν χρήση του Gemini η Google μπορεί να χρησιμοποιεί ό,τι στέλνεται για να
-βελτιώνει τα προϊόντα της, γι' αυτό μην ανεβάζεις ευαίσθητα δεδομένα.
+English is the default. A request with `Accept-Language: el` gets Greek messages, demo data, file names and reports.
+Every text is written as `t("English", "Ελληνικά")`, inside a function: the language is only known during a request.
 
-## Αρχεία
+- KPI names that the app made up itself follow the request. Names the user wrote never change.
+- A report keeps the language it was created in, also in its PDF. Reports without a stored language are Greek.
+- The AI answers in the language of the question, and writes summaries in the language of the request.
+- Startup and log messages are only in English.
 
-| Αρχείο | Ρόλος |
+## AI and data
+
+Only aggregates are sent to the Claude or Gemini API: column names, statistics, KPIs, totals per category and per
+month. Rows are not sent, and neither are values of text columns with more than 50 different values (such as names or
+emails). The model is set in `AI_MODEL` or `GEMINI_MODEL`. In the free tier of Gemini, Google may use what is sent to
+improve its products, so do not upload sensitive data.
+
+## Files
+
+| File | Role |
 |---|---|
-| `app/main.py` | Endpoints, έλεγχος αιτημάτων, σφάλματα |
-| `app/security.py` | Κωδικοί (Argon2) και tokens (JWT, 24 ώρες) |
-| `app/ingest.py`, `app/convert.py` | Ανάγνωση και εξαγωγή CSV/XLSX, αναγνώριση τύπων |
-| `app/stats.py`, `app/cleaning.py` | Στατιστικά και καθαρισμός |
-| `app/ml.py` | Πρόβλεψη, ανωμαλίες, ομάδες |
-| `app/estimate.py` | Εκτίμηση μιας στήλης από τις άλλες, χωρίς ημερομηνίες |
-| `app/limits.py` | Όρια για δημόσιο demo. Ισχύουν μόνο με `PUBLIC_DEMO=1` |
-| `app/report.py`, `app/fonts/` | Στιγμιότυπο report και PDF (γραμματοσειρά DejaVu Sans, για τα ελληνικά) |
-| `app/ai.py` | Claude και Gemini API |
+| `app/main.py` | Endpoints, request checks, language of the request, errors |
+| `app/security.py` | Passwords (Argon2) and tokens (JWT, 24 hours) |
+| `app/ingest.py`, `app/convert.py` | Reading and exporting CSV/XLSX, detecting types |
+| `app/stats.py`, `app/cleaning.py` | Statistics and cleaning |
+| `app/ml.py` | Forecast, anomalies, segments |
+| `app/estimate.py` | Estimates one column from the others, without dates |
+| `app/limits.py` | Limits for a public demo. They only apply with `PUBLIC_DEMO=1` |
+| `app/report.py`, `app/fonts/` | Report snapshot and PDF (DejaVu Sans font, for Greek) |
+| `app/ai.py` | Claude and Gemini API |
+| `insightflow_db/language.py`, `insightflow_db/labels.py` | Language of the request, automatic KPI names |

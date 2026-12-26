@@ -1,13 +1,14 @@
 import type { CleanStep, Column, Operator } from '../services/types';
+import { t } from './i18n';
 import { TYPE_LABEL } from './format';
 
 export const OP_LABEL: Record<CleanStep['op'], string> = {
-  drop_duplicates: 'Αφαίρεση διπλών γραμμών', drop_missing: 'Αφαίρεση γραμμών με κενά', fill_missing: 'Συμπλήρωση κενών',
-  rename_column: 'Μετονομασία στήλης', change_type: 'Αλλαγή τύπου στήλης', drop_column: 'Διαγραφή στήλης', filter_rows: 'Κράτησε μόνο γραμμές όπου…',
+  drop_duplicates: t('Remove duplicate rows', 'Αφαίρεση διπλών γραμμών'), drop_missing: t('Remove rows with missing values', 'Αφαίρεση γραμμών με κενά'), fill_missing: t('Fill missing values', 'Συμπλήρωση κενών'),
+  rename_column: t('Rename column', 'Μετονομασία στήλης'), change_type: t('Change column type', 'Αλλαγή τύπου στήλης'), drop_column: t('Delete column', 'Διαγραφή στήλης'), filter_rows: t('Keep only rows where…', 'Κράτησε μόνο γραμμές όπου…'),
 };
-export const METHOD_LABEL = { mean: 'Μέσος όρος', median: 'Διάμεσος', mode: 'Συχνότερη τιμή' };
+export const METHOD_LABEL = { mean: t('Average', 'Μέσος όρος'), median: t('Median', 'Διάμεσος'), mode: t('Most common value', 'Συχνότερη τιμή') };
 export const OPERATOR_LABEL: Record<Operator, string> = {
-  eq: 'είναι ίσο με', ne: 'είναι διάφορο από', gt: 'είναι μεγαλύτερο από', gte: 'είναι τουλάχιστον', lt: 'είναι μικρότερο από', lte: 'είναι το πολύ', contains: 'περιέχει',
+  eq: t('equals', 'είναι ίσο με'), ne: t('is not', 'είναι διάφορο από'), gt: t('is greater than', 'είναι μεγαλύτερο από'), gte: t('is at least', 'είναι τουλάχιστον'), lt: t('is less than', 'είναι μικρότερο από'), lte: t('is at most', 'είναι το πολύ'), contains: t('contains', 'περιέχει'),
 };
 export const operatorsFor = (type?: Column['type']): Operator[] => (type === 'category' ? ['eq', 'ne', 'contains'] : ['eq', 'ne', 'gt', 'gte', 'lt', 'lte']);
 
@@ -38,16 +39,16 @@ export function defaultStep(op: CleanStep['op'], columns: Column[]): CleanStep {
 export function stepProblem(step: CleanStep, columns: Column[]): string | null {
   if (!('column' in step)) return null;
   const col = columns.find((c) => c.name === step.column);
-  if (!col) return `Η στήλη «${step.column}» δεν υπάρχει σε αυτό το σημείο.`;
-  if (step.op === 'fill_missing' && step.method !== 'mode' && col.type !== 'number') return 'Μέσος όρος και διάμεσος θέλουν αριθμητική στήλη.';
+  if (!col) return t(`Column “${step.column}” does not exist at this point.`, `Η στήλη «${step.column}» δεν υπάρχει σε αυτό το σημείο.`);
+  if (step.op === 'fill_missing' && step.method !== 'mode' && col.type !== 'number') return t('Average and median need a number column.', 'Μέσος όρος και διάμεσος θέλουν αριθμητική στήλη.');
   if (step.op === 'rename_column') {
-    if (!step.new_name.trim()) return 'Γράψε το νέο όνομα.';
-    if (columns.some((c) => c.name === step.new_name.trim())) return 'Υπάρχει ήδη στήλη με αυτό το όνομα.';
+    if (!step.new_name.trim()) return t('Enter the new name.', 'Γράψε το νέο όνομα.');
+    if (columns.some((c) => c.name === step.new_name.trim())) return t('A column with this name already exists.', 'Υπάρχει ήδη στήλη με αυτό το όνομα.');
   }
   if (step.op === 'filter_rows') {
-    if (String(step.value).trim() === '') return 'Γράψε μια τιμή.';
-    if (col.type === 'number' && !Number.isFinite(Number(step.value))) return 'Η τιμή πρέπει να είναι αριθμός.';
-    if (!operatorsFor(col.type).includes(step.operator)) return 'Αυτή η σύγκριση δεν ταιριάζει στη στήλη.';
+    if (String(step.value).trim() === '') return t('Enter a value.', 'Γράψε μια τιμή.');
+    if (col.type === 'number' && !Number.isFinite(Number(step.value))) return t('The value must be a number.', 'Η τιμή πρέπει να είναι αριθμός.');
+    if (!operatorsFor(col.type).includes(step.operator)) return t('This comparison does not suit the column.', 'Αυτή η σύγκριση δεν ταιριάζει στη στήλη.');
   }
   return null;
 }
@@ -62,11 +63,11 @@ export function finalizeStep(step: CleanStep, columns: Column[]): CleanStep {
 export function describeStep(s: CleanStep): string {
   switch (s.op) {
     case 'drop_duplicates': return OP_LABEL[s.op];
-    case 'drop_missing': return s.columns?.length ? `${OP_LABEL[s.op]} σε: ${s.columns.join(', ')}` : OP_LABEL[s.op];
-    case 'fill_missing': return `Συμπλήρωση κενών στη «${s.column}» με: ${METHOD_LABEL[s.method].toLowerCase()}`;
-    case 'rename_column': return `Μετονομασία «${s.column}» σε «${s.new_name}»`;
-    case 'change_type': return `Η «${s.column}» έγινε ${TYPE_LABEL[s.type]}`;
-    case 'drop_column': return `Διαγραφή στήλης «${s.column}»`;
-    case 'filter_rows': return `Μόνο γραμμές όπου «${s.column}» ${OPERATOR_LABEL[s.operator]} ${s.value}`;
+    case 'drop_missing': return s.columns?.length ? `${OP_LABEL[s.op]} ${t('in', 'σε')}: ${s.columns.join(', ')}` : OP_LABEL[s.op];
+    case 'fill_missing': return t(`Filled missing values in “${s.column}” with: ${METHOD_LABEL[s.method].toLowerCase()}`, `Συμπλήρωση κενών στη «${s.column}» με: ${METHOD_LABEL[s.method].toLowerCase()}`);
+    case 'rename_column': return t(`Renamed “${s.column}” to “${s.new_name}”`, `Μετονομασία «${s.column}» σε «${s.new_name}»`);
+    case 'change_type': return t(`Changed “${s.column}” to ${TYPE_LABEL[s.type]}`, `Η «${s.column}» έγινε ${TYPE_LABEL[s.type]}`);
+    case 'drop_column': return t(`Deleted column “${s.column}”`, `Διαγραφή στήλης «${s.column}»`);
+    case 'filter_rows': return t(`Only rows where “${s.column}” ${OPERATOR_LABEL[s.operator]} ${s.value}`, `Μόνο γραμμές όπου «${s.column}» ${OPERATOR_LABEL[s.operator]} ${s.value}`);
   }
 }

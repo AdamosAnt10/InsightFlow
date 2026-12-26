@@ -12,18 +12,19 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from psycopg import OperationalError
 from pydantic import AfterValidator, BaseModel, Field
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from insightflow_db import Conflict, Database, InvalidQuery, NotFound, demo
+from insightflow_db.language import set_language, t
 
 from . import cleaning, ingest, ml, report, security, stats
 from .ai import Assistant, build_context, create_assistant
-from .config import add_database_package, load_settings
+from .config import load_settings
 from .convert import frame_from_rows, rows_from_frame
 from .errors import AIError, BadData
 from .estimate import Estimator, ModelCache
 from .limits import HOUR, Limits, client_ip, heavy
-
-add_database_package()
-from insightflow_db import Conflict, Database, InvalidQuery, NotFound, demo  # noqa: E402
 
 log = logging.getLogger("insightflow")
 MB = 1024 * 1024
@@ -36,7 +37,7 @@ MEDIA_TYPES = {"csv": "text/csv; charset=utf-8",
 def _not_blank(value):
     value = value.replace("\x00", "").strip()
     if not value:
-        raise ValueError("δεν μπορεί να είναι κενό")
+        raise ValueError("blank")
     return value
 
 
@@ -131,7 +132,7 @@ def current_user(request: Request,
     user_id = security.read_token(token.credentials, request.app.state.settings.jwt_secret) if token else None
     user = request.app.state.db.get_user(user_id) if user_id is not None else None
     if user is None:
-        raise HTTPException(401, "Χρειάζεται σύνδεση", {"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, t("You need to sign in", "Χρειάζεται σύνδεση"), {"WWW-Authenticate": "Bearer"})
     return user
 
 
@@ -165,7 +166,7 @@ def scope_from_query(
     for item in filter:
         name = next((n for n in names if item.startswith(n + ":")), None)
         if name is None:
-            raise BadData(f"Μη έγκυρο φίλτρο: {item}")
+            raise BadData(t(f"Invalid filter: {item}", f"Μη έγκυρο φίλτρο: {item}"))
         filters.append((name, item[len(name) + 1:]))
     return {"date_from": date_from, "date_to": date_to, "filters": filters}
 
@@ -179,6 +180,10 @@ api = APIRouter(prefix="/api")
 def public_config(request: Request):
     settings = request.app.state.settings
     return {"demo": settings.public_demo, "max_upload_mb": settings.max_upload_mb}
+
+
+def _too_large(max_mb):
+    return t(f"The file is larger than {max_mb} MB", f"Το αρχείο ξεπερνά τα {max_mb} MB")
 
 
 # --- account -------------------------------------------------------------
@@ -201,7 +206,7 @@ def login(body: Login, request: Request, db: Db):
                                  ("login", body.email.strip().lower(), 20, HOUR / 4))
     user = db.get_user_by_email(body.email.replace("\x00", ""))
     if not security.verify_password(body.password, user and user["password_hash"]):
-        raise HTTPException(401, "Λάθος email ή κωδικός")
+        raise HTTPException(401, t("Wrong email or password", "Λάθος email ή κωδικός"))
     return _session(request, user)
 
 
@@ -220,7 +225,7 @@ def change_password(body: PasswordChange, request: Request, user: User, db: Db):
     request.app.state.limits.hit(("password", user["id"], 10, HOUR))
     stored = db.get_user_by_email(user["email"])
     if not security.verify_password(body.current_password, stored and stored["password_hash"]):
-        raise BadData("Ο τρέχων κωδικός δεν είναι σωστός")
+        raise BadData(t("The current password is not correct", "Ο τρέχων κωδικός δεν είναι σωστός"))
     db.update_user(user["id"], password_hash=security.hash_password(body.new_password))
 
 
@@ -244,13 +249,13 @@ def upload_dataset(file: UploadFile, request: Request, user: User, db: Db):
     filename = Path((file.filename or "").replace("\\", "/")).name.replace("\x00", "")
     stem, _, extension = filename.rpartition(".")
     if extension.lower() not in ("csv", "xlsx"):
-        raise HTTPException(415, "Υποστηρίζονται μόνο αρχεία CSV και XLSX")
+        raise HTTPException(415, t("Only CSV and XLSX files are supported", "Υποστηρίζονται μόνο αρχεία CSV και XLSX"))
     content = file.file.read(max_mb * MB + 1)
     if len(content) > max_mb * MB:
-        raise HTTPException(413, f"Το αρχείο ξεπερνά τα {max_mb} MB")
+        raise HTTPException(413, _too_large(max_mb))
     file_type, columns, frame, percent = ingest.read_file(filename, content)
     dataset = db.create_dataset(
-        user["id"], stem.strip()[:200] or "Χωρίς όνομα", columns, rows_from_frame(frame, columns),
+        user["id"], stem.strip()[:200] or t("Untitled", "Χωρίς όνομα"), columns, rows_from_frame(frame, columns),
         ingest.suggest_config(columns, frame, percent), file_type=file_type)
     db.log_activity(user["id"], "upload", dataset["id"], dataset["name"])
     return dataset
@@ -354,7 +359,7 @@ def clean_dataset(body: CleanRequest, request: Request, dataset: Dataset):
     after = stats.shape(cleaned)
     steps = [step.model_dump(exclude_none=True) for step in body.steps]
     result = dataset.db.create_dataset(
-        dataset.user_id, body.name or f"{dataset.info['name'][:180]} (καθαρισμένο)", columns,
+        dataset.user_id, body.name or f"{dataset.info['name'][:180]} {t('(cleaned)', '(καθαρισμένο)')}", columns,
         rows_from_frame(cleaned, columns), config, file_type=dataset.info["file_type"],
         parent_id=dataset.id, cleaning={"steps": steps, "before": before, "after": after})
     dataset.db.log_activity(dataset.user_id, "clean", result["id"], result["name"])
@@ -374,7 +379,7 @@ def ml_forecast(dataset: Dataset, scope: ScopeQuery, y: str | None = None,
                 periods: int | None = None):
     date_column = dataset.info["config"]["date_column"]
     if not date_column:
-        raise BadData("Η πρόβλεψη χρειάζεται στήλη ημερομηνίας στις ρυθμίσεις του dataset")
+        raise BadData(t("A forecast needs a date column in the settings of the dataset", "Η πρόβλεψη χρειάζεται στήλη ημερομηνίας στις ρυθμίσεις του dataset"))
     data = dataset.db.chart_data(dataset.user_id, dataset.id, date_column, y=y, agg=agg,
                                  interval=interval, **scope)
     first = last = None
@@ -422,7 +427,7 @@ def _ai_context(dataset, body):
     scope = body.options()
     frame = dataset.frame(**scope)
     if frame.empty:
-        raise BadData("Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα")
+        raise BadData(t("There is no data for these filters", "Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα"))
     kpis = dataset.db.compute_kpis(dataset.user_id, dataset.id, **scope)
     return build_context(dataset.info["name"], frame, dataset.columns,
                          dataset.info["config"]["date_column"], kpis)
@@ -430,7 +435,7 @@ def _ai_context(dataset, body):
 
 def assistant(request: Request, user: User):
     if not request.app.state.ai.enabled:
-        raise AIError(503, "Το AI δεν έχει ρυθμιστεί: λείπει το κλειδί στο .env")
+        raise AIError(503, t("AI is not set up: the key is missing from .env", "Το AI δεν έχει ρυθμιστεί: λείπει το κλειδί στο .env"))
     return request.app.state.ai
 
 
@@ -491,7 +496,7 @@ def delete_report(report_id: int, user: User, db: Db):
 
 @api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
 def unknown_endpoint(path: str):
-    raise HTTPException(404, "Δεν υπάρχει αυτό το endpoint")
+    raise HTTPException(404, t("There is no such endpoint", "Δεν υπάρχει αυτό το endpoint"))
 
 
 # --- application ---------------------------------------------------------
@@ -508,23 +513,43 @@ class Frontend(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
+class RequestLanguage:
+    """Sets the language of each request from Accept-Language.
+
+    Plain ASGI: threads and tasks started by the request copy the value, and nothing outlives the request.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            set_language(Headers(scope=scope).get("accept-language"))
+        await self.app(scope, receive, send)
+
+
 def _validation_message(error: RequestValidationError):
     first = error.errors()[0]
     field = ".".join(str(p) for p in first["loc"] if p not in ("body", "query", "path"))
     messages = {
-        "missing": "λείπει", "string_too_short": "είναι πολύ μικρό", "string_too_long": "είναι πολύ μεγάλο",
-        "string_pattern_mismatch": "δεν έχει σωστή μορφή", "json_invalid": "δεν είναι έγκυρο JSON",
+        "missing": t("is missing", "λείπει"),
+        "string_too_short": t("is too short", "είναι πολύ μικρό"),
+        "string_too_long": t("is too long", "είναι πολύ μεγάλο"),
+        "string_pattern_mismatch": t("does not have the right format", "δεν έχει σωστή μορφή"),
+        "json_invalid": t("is not valid JSON", "δεν είναι έγκυρο JSON"),
     }
     if field == "password" or field == "new_password":
-        messages["string_too_short"] = "χρειάζεται τουλάχιστον 8 χαρακτήρες"
-    return f"Μη έγκυρο αίτημα: {field or 'σώμα'} {messages.get(first['type'], 'δεν έχει έγκυρη τιμή')}"
+        messages["string_too_short"] = t("needs at least 8 characters", "χρειάζεται τουλάχιστον 8 χαρακτήρες")
+    problem = messages.get(first["type"]) or t("does not have a valid value", "δεν έχει έγκυρη τιμή")
+    return f"{t('Invalid request', 'Μη έγκυρο αίτημα')}: {field or t('body', 'σώμα')} {problem}"
 
 
 def _responder(status, message=None):
+    """message: a function, because the language is only known during a request."""
     def handler(request, error):
         if status >= 500:
             log.error("%s: %s", type(error).__name__, error)
-        return JSONResponse({"detail": message or str(error)}, status)
+        return JSONResponse({"detail": message() if message else str(error)}, status)
     return handler
 
 
@@ -551,14 +576,16 @@ def create_app(settings=None, ai=None):
         """Stops before the body is stored on disk."""
         length = request.headers.get("content-length", "0")
         if length.isdigit() and int(length) > (settings.max_upload_mb + 1) * MB:
-            return JSONResponse({"detail": f"Το αρχείο ξεπερνά τα {settings.max_upload_mb} MB"}, 413)
+            return JSONResponse({"detail": _too_large(settings.max_upload_mb)}, 413)
         return await call_next(request)
+
+    app.add_middleware(RequestLanguage)  # added last, so it runs before everything else
 
     app.add_exception_handler(NotFound, _responder(404))
     app.add_exception_handler(Conflict, _responder(409))
     app.add_exception_handler(InvalidQuery, _responder(422))
     app.add_exception_handler(BadData, _responder(422))
-    app.add_exception_handler(OperationalError, _responder(503, "Η βάση δεδομένων δεν απαντά"))
+    app.add_exception_handler(OperationalError, _responder(503, lambda: t("The database is not responding", "Η βάση δεδομένων δεν απαντά")))
     app.add_exception_handler(AIError, lambda request, error: JSONResponse({"detail": str(error)}, error.status))
     app.add_exception_handler(RequestValidationError,
                               lambda request, error: JSONResponse({"detail": _validation_message(error)}, 422))

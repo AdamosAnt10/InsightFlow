@@ -155,7 +155,7 @@ class DatabaseTest(unittest.TestCase):
                          {"labels": ["2026-01", "2026-02"], "series": [{"name": AMOUNT, "values": [10.0, 60.0]}]})
         grouped = chart("Ημ", AMOUNT, interval="month", group_by="Πόλη")
         self.assertIn({"name": "Πάτρα", "values": [None, 40.0]}, grouped["series"])
-        self.assertIn("(κενό)", chart("Πόλη", agg="count")["labels"])
+        self.assertIn("(empty)", chart("Πόλη", agg="count")["labels"])
         for bad in ((AMOUNT,), ("Πόλη", "Ημ"), ("Πόλη",)):
             self.assertRaises(InvalidQuery, chart, *bad)
         self.assertRaises(InvalidQuery, chart, "Ημ", AMOUNT, "max")
@@ -271,7 +271,7 @@ class DatabaseTest(unittest.TestCase):
     def test_demo(self):
         data = demo.seed(self.db, self.user)
         self.assertEqual(data["rows"], 2920)
-        chart = self.db.chart_data(self.user, data["id"], "Ημερομηνία", "Έσοδα", interval="month")
+        chart = self.db.chart_data(self.user, data["id"], "Date", "Revenue", interval="month")
         self.assertEqual(len(chart["labels"]), 24)
 
 

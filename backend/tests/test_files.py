@@ -36,7 +36,7 @@ def test_codes_stay_text_and_one_bad_value_is_not_lost():
 
 def test_missing_headers_duplicates_and_empty_values():
     types, frame, *_ = read("a,a,\n1,,x\nN/A,2,y\n\n")
-    assert list(types) == ["a", "a (2)", "Στήλη 3"]
+    assert list(types) == ["a", "a (2)", "Column 3"]
     assert frame["a"].isna().tolist() == [False, True]
 
 

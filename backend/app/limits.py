@@ -8,6 +8,8 @@ from collections import deque
 
 from fastapi import HTTPException, Request
 
+from insightflow_db.language import t
+
 MAX_DATASETS = 10
 MAX_REPORTS = 30
 MAX_DATABASE = 700 * 1024 * 1024  # the free Neon plan stops at 1 GB
@@ -45,7 +47,10 @@ class Limits:
                 for queue in queues:
                     queue.append(now)
         if wait:
-            raise HTTPException(429, f"Πολλές προσπάθειες. Δοκίμασε ξανά σε {math.ceil(wait / 60)} λεπτά",
+            minutes = math.ceil(wait / 60)
+            raise HTTPException(429, t(
+                f"Too many attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}",
+                f"Πολλές προσπάθειες. Δοκίμασε ξανά σε {minutes} {'λεπτό' if minutes == 1 else 'λεπτά'}"),
                                 {"Retry-After": str(math.ceil(wait))})
 
     def room(self, db, user_id):
@@ -53,13 +58,13 @@ class Limits:
         if not self.enabled:
             return
         if len(db.list_datasets(user_id)) >= MAX_DATASETS:
-            raise HTTPException(409, f"Στο demo κάθε λογαριασμός έχει έως {MAX_DATASETS} datasets. Διάγραψε κάποιο πρώτα")
+            raise HTTPException(409, t(f"In the demo each account can have up to {MAX_DATASETS} datasets. Delete one first", f"Στο demo κάθε λογαριασμός έχει έως {MAX_DATASETS} datasets. Διάγραψε κάποιο πρώτα"))
         if db.size() > MAX_DATABASE:
-            raise HTTPException(507, "Ο χώρος του demo γέμισε. Δεν γίνονται νέα ανεβάσματα προς το παρόν")
+            raise HTTPException(507, t("The demo is out of space. New uploads are not possible for now", "Ο χώρος του demo γέμισε. Δεν γίνονται νέα ανεβάσματα προς το παρόν"))
 
     def report_room(self, db, user_id):
         if self.enabled and len(db.list_reports(user_id)) >= MAX_REPORTS:
-            raise HTTPException(409, f"Στο demo κάθε λογαριασμός έχει έως {MAX_REPORTS} reports. Διάγραψε κάποιο πρώτα")
+            raise HTTPException(409, t(f"In the demo each account can have up to {MAX_REPORTS} reports. Delete one first", f"Στο demo κάθε λογαριασμός έχει έως {MAX_REPORTS} reports. Διάγραψε κάποιο πρώτα"))
 
 
 def client_ip(request: Request):
@@ -82,7 +87,7 @@ async def heavy(request: Request):
     try:
         await asyncio.wait_for(limits._slot.acquire(), SLOT_WAIT)
     except TimeoutError:
-        raise HTTPException(503, "Ο server είναι απασχολημένος. Δοκίμασε ξανά σε λίγο") from None
+        raise HTTPException(503, t("The server is busy. Try again shortly", "Ο server είναι απασχολημένος. Δοκίμασε ξανά σε λίγο")) from None
     try:
         yield
     finally:

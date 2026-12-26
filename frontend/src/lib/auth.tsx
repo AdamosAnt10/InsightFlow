@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { api, setUnauthorizedHandler, token } from '../services/client';
 import { ApiError } from '../services/error';
 import type { Session, User } from '../services/types';
+import { t } from './i18n';
 import { errorText } from './format';
 
 interface Auth {
@@ -24,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorizedHandler(() => {
       token.clear();
       setUser(null);
-      setNotice('Η σύνδεσή σου έληξε. Συνδέσου ξανά.');
+      setNotice(t('Your session has expired. Sign in again.', 'Η σύνδεσή σου έληξε. Συνδέσου ξανά.'));
     });
     if (!token.get()) return;
     const c = new AbortController();

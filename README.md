@@ -10,7 +10,7 @@ made-up email and load ready-made sales data with one click. The AI assistant is
 
 ![Dashboard with key figures, sales trend, sales by city, recent datasets and the AI card](docs/images/overview.png)
 
-The interface is in Greek. The screenshots use generated demo data.
+The interface is in English, with Greek one click away. The screenshots use generated demo data.
 
 ## Features
 
@@ -25,6 +25,7 @@ The interface is in Greek. The screenshots use generated demo data.
 - **AI assistant** that writes a summary and answers questions about the data, with Claude or Gemini.
 - **Reports** that keep the KPIs, charts and an optional AI summary as they were, with PDF download.
 - **Export** to CSV and Excel.
+- **English and Greek** interface, error messages, sample data and PDF reports.
 - **Accounts**, where each user only sees their own data. Responsive layout and dark theme.
 
 | Analytics | Forecasts |
@@ -32,6 +33,10 @@ The interface is in Greek. The screenshots use generated demo data.
 | ![Filters, KPIs and charts](docs/images/analytics.png) | ![Monthly revenue forecast with its range](docs/images/ml.png) |
 | **Data Explorer** | **AI assistant** |
 | ![Statistics per column and a preview of the rows](docs/images/explorer.png) | ![A question about profit, answered by the AI](docs/images/ai.png) |
+
+**Value estimate**: learns one column from the others and shows its error on rows it has not seen.
+
+![Revenue estimated from product, city and quantity, with the tested error](docs/images/estimate.png)
 
 <img src="docs/images/mobile.png" width="260" alt="The dashboard on a phone">
 
@@ -87,7 +92,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-123 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+142 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell

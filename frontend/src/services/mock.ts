@@ -3,6 +3,7 @@
  * Οι αριθμοί είναι φτιαγμένοι και οι λειτουργίες ML/AI απλές προσομοιώσεις.
  */
 import type { Activity, Agg, Cell, ChartData, CleanHistoryItem, CleanStep, CleanTotals, Column, Dataset, DatasetConfig, ReportItem, Row } from './types';
+import { t } from '../lib/i18n';
 
 class Fail extends Error { constructor(public status: number, detail: string) { super(detail); } }
 
@@ -12,8 +13,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const DAY = 86400000;
 
 function sampleRows(): Row[] {
-  const regions = ['Αττική', 'Θεσσαλονίκη', 'Κρήτη', 'Πάτρα'];
-  const products = ['Laptop', 'Οθόνη', 'Πληκτρολόγιο', 'Ακουστικά', 'Κάμερα'];
+  const regions = [t('Attica', 'Αττική'), t('Thessaloniki', 'Θεσσαλονίκη'), t('Crete', 'Κρήτη'), t('Patras', 'Πάτρα')];
+  const products = ['Laptop', t('Monitor', 'Οθόνη'), t('Keyboard', 'Πληκτρολόγιο'), t('Headphones', 'Ακουστικά'), t('Camera', 'Κάμερα')];
   const price = [890, 240, 55, 95, 130];
   const out: Row[] = [];
   const start = Date.UTC(2026, 0, 1);
@@ -35,9 +36,9 @@ const table = new Map<string, { meta: Dataset; rows: Row[] }>();
 const autoConfig = (columns: Dataset['columns']): DatasetConfig => ({
   date_column: columns.find((c) => c.type === 'date')?.name ?? null,
   kpis: [
-    { column: null, agg: 'count', label: 'Πλήθος γραμμών', format: 'number' },
+    { column: null, agg: 'count', label: t('Row count', 'Πλήθος γραμμών'), format: 'number' },
     ...columns.filter((c) => c.type === 'number' && !/(^|_)id$/i.test(c.name)).slice(0, 3)
-      .map((c) => ({ column: c.name, agg: 'sum' as const, label: `Σύνολο ${c.name}`, format: 'number' as const })),
+      .map((c) => ({ column: c.name, agg: 'sum' as const, label: t(`Total ${c.name}`, `Σύνολο ${c.name}`), format: 'number' as const })),
   ],
 });
 const activity: Activity[] = [];
@@ -46,7 +47,7 @@ const log = (kind: Activity['kind'], d: Dataset) => {
 };
 const history: CleanHistoryItem[] = [];
 let reports: ReportItem[] = [];
-const user = { id: 1, name: 'Demo χρήστης', email: 'demo@example.com' };
+const user = { id: 1, name: t('Demo user', 'Demo χρήστης'), email: 'demo@example.com' };
 
 function totals(rows: Row[], columns: Column[]): CleanTotals {
   return {
@@ -62,7 +63,7 @@ const std = (v: number[]) => { const m = mean(v); return m === null || v.length 
 function clean(rows: Row[], columns: Column[], steps: CleanStep[]) {
   let out = rows.map((r) => ({ ...r })); let cols = columns.map((c) => ({ ...c }));
   for (const s of steps) {
-    if ('column' in s && !cols.some((c) => c.name === s.column)) throw new Fail(422, `Δεν υπάρχει στήλη «${s.column}».`);
+    if ('column' in s && !cols.some((c) => c.name === s.column)) throw new Fail(422, t(`There is no column “${s.column}”.`, `Δεν υπάρχει στήλη «${s.column}».`));
     if (s.op === 'drop_duplicates') { const seen = new Set<string>(); out = out.filter((r) => { const k = JSON.stringify(r); return !seen.has(k) && !!seen.add(k); }); }
     if (s.op === 'drop_missing') { const use = s.columns ?? cols.map((c) => c.name); out = out.filter((r) => use.every((c) => r[c] !== null)); }
     if (s.op === 'fill_missing') {
@@ -72,7 +73,7 @@ function clean(rows: Row[], columns: Column[], steps: CleanStep[]) {
       out.forEach((r) => { r[s.column] ??= fill; });
     }
     if (s.op === 'rename_column') {
-      if (cols.some((c) => c.name === s.new_name)) throw new Fail(422, `Υπάρχει ήδη στήλη «${s.new_name}».`);
+      if (cols.some((c) => c.name === s.new_name)) throw new Fail(422, t(`A column “${s.new_name}” already exists.`, `Υπάρχει ήδη στήλη «${s.new_name}».`));
       cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.new_name } : c));
       out = out.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k === s.column ? s.new_name : k, v])));
     }
@@ -86,7 +87,7 @@ function clean(rows: Row[], columns: Column[], steps: CleanStep[]) {
       return { eq: v === w, ne: v !== w, gt: v > w, gte: v >= w, lt: v < w, lte: v <= w, contains: String(v).includes(String(w)) }[s.operator];
     });
   }
-  if (!out.length || !cols.length) throw new Fail(422, 'Μετά τα βήματα δεν μένουν δεδομένα.');
+  if (!out.length || !cols.length) throw new Fail(422, t('No data is left after these steps.', 'Μετά τα βήματα δεν μένουν δεδομένα.'));
   return { rows: out, columns: cols };
 }
 
@@ -104,12 +105,12 @@ function add(name: string, rows: Row[]) {
   log('upload', meta);
   return meta;
 }
-const demo = add('Πωλήσεις 2026 (demo)', sampleRows());
+const demo = add(t('Sales 2026 (demo)', 'Πωλήσεις 2026 (demo)'), sampleRows());
 demo.config.kpis = [
-  { column: 'revenue', agg: 'sum', label: 'Έσοδα', format: 'currency' },
-  { column: 'units', agg: 'sum', label: 'Τεμάχια', format: 'number' },
-  { column: null, agg: 'count', label: 'Παραγγελίες', format: 'number' },
-  { column: 'discount', agg: 'avg', label: 'Μέση έκπτωση', format: 'percent' },
+  { column: 'revenue', agg: 'sum', label: t('Revenue', 'Έσοδα'), format: 'currency' },
+  { column: 'units', agg: 'sum', label: t('Units', 'Τεμάχια'), format: 'number' },
+  { column: null, agg: 'count', label: t('Orders', 'Παραγγελίες'), format: 'number' },
+  { column: 'discount', agg: 'avg', label: t('Average discount', 'Μέση έκπτωση'), format: 'percent' },
 ];
 
 const num = (v: Cell) => (typeof v === 'number' ? v : 0);
@@ -124,7 +125,7 @@ function select(rows: Row[], meta: Dataset, from: string | null, to: string | nu
   const by = new Map<string, Set<string>>();
   for (const f of filters) {
     const col = meta.columns.find((c) => f.startsWith(`${c.name}:`))?.name;
-    if (!col) throw new Fail(422, 'Άγνωστη στήλη φίλτρου.');
+    if (!col) throw new Fail(422, t('Unknown filter column.', 'Άγνωστη στήλη φίλτρου.'));
     by.set(col, (by.get(col) ?? new Set()).add(f.slice(col.length + 1)));
   }
   return rows.filter((r) => (!dc || ((!from || String(r[dc]).slice(0, 10) >= from) && (!to || String(r[dc]).slice(0, 10) <= to)))
@@ -149,7 +150,7 @@ function chart(rows: Row[], meta: Dataset, p: URLSearchParams): ChartData {
 }
 function parseCsv(text: string): Row[] {
   const [head, ...lines] = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((l) => l.split(','));
-  if (!lines.length) throw new Fail(422, 'Το αρχείο δεν έχει γραμμές δεδομένων.');
+  if (!lines.length) throw new Fail(422, t('The file has no data rows.', 'Το αρχείο δεν έχει γραμμές δεδομένων.'));
   return lines.map((l) => Object.fromEntries(head.map((h, i) => {
     const v = (l[i] ?? '').trim();
     return [h.trim(), v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : v];
@@ -166,22 +167,22 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     return { total_datasets: table.size, total_rows: [...table.values()].reduce((a, t) => a + t.meta.rows, 0), total_analyses: activity.filter((a) => a.kind === 'analysis').length, recent_activity: activity.slice(0, 10) };
   }
   if (path === '/ai/status') return { enabled: true };
-  if (path === '/datasets/demo') return add('Demo πωλήσεις.csv', sampleRows());
+  if (path === '/datasets/demo') return add(t('Demo sales.csv', 'Demo πωλήσεις.csv'), sampleRows());
   if (path === '/datasets' && method === 'GET') return [...table.values()].map((t) => t.meta);
   if (path === '/datasets') {
     const file = (body as FormData).get('file') as File;
-    if (!/\.csv$/i.test(file.name)) throw new Fail(415, 'Η demo έκδοση δέχεται μόνο CSV.');
+    if (!/\.csv$/i.test(file.name)) throw new Fail(415, t('The demo version only accepts CSV.', 'Η demo έκδοση δέχεται μόνο CSV.'));
     return add(file.name, parseCsv(await file.text()));
   }
   if (path === '/reports') return reports;
   if (path.startsWith('/reports/')) {
-    if (method !== 'DELETE') throw new Fail(415, 'Η demo έκδοση δεν φτιάχνει PDF.');
+    if (method !== 'DELETE') throw new Fail(415, t('The demo version does not create PDFs.', 'Η demo έκδοση δεν φτιάχνει PDF.'));
     reports = reports.filter((r) => String(r.id) !== path.split('/')[2]);
     return null;
   }
   const parts = path.split('/').slice(2).map(decodeURIComponent);
   const entry = table.get(parts[0]);
-  if (!entry) throw new Fail(404, 'Το dataset δεν βρέθηκε.');
+  if (!entry) throw new Fail(404, t('Dataset not found.', 'Το dataset δεν βρέθηκε.'));
   const { meta } = entry;
   const action = parts.slice(1).join('/');
   if (method === 'DELETE') { table.delete(parts[0]); log('delete', meta); return null; }
@@ -189,7 +190,7 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     const steps = b.steps as CleanStep[]; const res = clean(entry.rows, meta.columns, steps);
     const id = String(Date.now());
     const kpis = meta.config.kpis.filter((k) => !k.column || res.columns.some((c) => c.name === k.column));
-    const dataset: Dataset = { ...meta, id, name: (b.name as string) || `${meta.name} (καθαρό)`, rows: res.rows.length, columns: res.columns, parent_id: meta.id, created_at: new Date().toISOString(), config: { date_column: res.columns.find((c) => c.type === 'date')?.name ?? null, kpis } };
+    const dataset: Dataset = { ...meta, id, name: (b.name as string) || `${meta.name} ${t('(cleaned)', '(καθαρό)')}`, rows: res.rows.length, columns: res.columns, parent_id: meta.id, created_at: new Date().toISOString(), config: { date_column: res.columns.find((c) => c.type === 'date')?.name ?? null, kpis } };
     table.set(id, { meta: dataset, rows: res.rows }); log('clean', dataset);
     const before = totals(entry.rows, meta.columns); const after = totals(res.rows, res.columns);
     history.unshift({ dataset_id: id, name: dataset.name, steps, before, after, created_at: dataset.created_at });
@@ -258,15 +259,15 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     }
     case 'chart': return chart(rows, meta, p);
     case 'export': {
-      if (p.get('format') !== 'csv') throw new Fail(415, 'Η demo έκδοση εξάγει μόνο CSV.');
+      if (p.get('format') !== 'csv') throw new Fail(415, t('The demo version only exports CSV.', 'Η demo έκδοση εξάγει μόνο CSV.'));
       const names = meta.columns.map((c) => c.name);
       return new Blob(['\uFEFF' + [names, ...rows.map((r) => names.map((n) => r[n] ?? ''))].map((r) => r.join(',')).join('\n')], { type: 'text/csv' });
     }
     case 'ml/forecast': {
-      if (!meta.config.date_column) throw new Fail(422, 'Η πρόβλεψη χρειάζεται στήλη ημερομηνίας.');
+      if (!meta.config.date_column) throw new Fail(422, t('A forecast needs a date column.', 'Η πρόβλεψη χρειάζεται στήλη ημερομηνίας.'));
       const q = new URLSearchParams(p); q.set('x', meta.config.date_column); q.delete('group_by');
       const c = chart(rows, meta, q);
-      if (c.labels.length < 6) throw new Fail(422, 'Χρειάζονται τουλάχιστον 6 περίοδοι δεδομένων για πρόβλεψη.');
+      if (c.labels.length < 6) throw new Fail(422, t('A forecast needs at least 6 periods of data.', 'Χρειάζονται τουλάχιστον 6 περίοδοι δεδομένων για πρόβλεψη.'));
       const v = c.series[0].values.map((n) => n ?? 0); const n = v.length; const h = Number(p.get('periods'));
       const mx = (n - 1) / 2; const my = v.reduce((a, z) => a + z, 0) / n;
       const slope = v.reduce((a, z, i) => a + (i - mx) * (z - my), 0) / v.reduce((a, _, i) => a + (i - mx) ** 2, 0);
@@ -284,14 +285,14 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     }
     case 'ml/anomalies': {
       const c = p.get('column')!; const v = rows.map((r) => num(r[c]));
-      if (v.length < 10) throw new Fail(422, 'Χρειάζονται τουλάχιστον 10 γραμμές.');
+      if (v.length < 10) throw new Fail(422, t('At least 10 rows are needed.', 'Χρειάζονται τουλάχιστον 10 γραμμές.'));
       const m = v.reduce((a, z) => a + z, 0) / v.length; const sd = Math.sqrt(v.reduce((a, z) => a + (z - m) ** 2, 0) / v.length) || 1;
       const all = rows.map((row) => ({ row, score: Math.abs(num(row[c]) - m) / sd })).filter((a) => a.score > 3).sort((a, z) => z.score - a.score);
       return { items: all.slice(0, Number(p.get('limit'))), total: all.length };
     }
     case 'ml/segments': {
       const cols = p.getAll('columns'); const k = Number(p.get('k') ?? 3);
-      if (rows.length < k * 2) throw new Fail(422, 'Λίγα δεδομένα για ομαδοποίηση.');
+      if (rows.length < k * 2) throw new Fail(422, t('Not enough data for segments.', 'Λίγα δεδομένα για ομαδοποίηση.'));
       const sorted = [...rows].sort((a, z) => num(a[cols[0]]) - num(z[cols[0]])); const size = Math.ceil(sorted.length / k);
       return { segments: Array.from({ length: k }, (_, i) => sorted.slice(i * size, (i + 1) * size)).filter((s) => s.length)
         .map((s, i) => ({ id: i, size: s.length, averages: Object.fromEntries(cols.map((c) => [c, aggregate(s, c, 'avg')])) })) };
@@ -311,10 +312,10 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
       };
     }
     case 'ml/estimate': { const m = mean(numbersOf(rows, String(b.target))) ?? 0; return { value: m, low: m * 0.8, high: m * 1.2, outside: [] }; }
-    case 'ai/insights': return { summary: `Δοκιμαστική σύνοψη για ${rows.length} γραμμές. Δεν προέρχεται από πραγματικό AI.`, highlights: ['Πρώτο δοκιμαστικό σημείο.', 'Δεύτερο δοκιμαστικό σημείο.'] };
-    case 'ai/ask': return { answer: `Δοκιμαστική απάντηση στην ερώτηση «${String(b.question)}». Δεν προέρχεται από πραγματικό AI.` };
+    case 'ai/insights': return { summary: t(`Test summary for ${rows.length} rows. It does not come from a real AI.`, `Δοκιμαστική σύνοψη για ${rows.length} γραμμές. Δεν προέρχεται από πραγματικό AI.`), highlights: [t('First test point.', 'Πρώτο δοκιμαστικό σημείο.'), t('Second test point.', 'Δεύτερο δοκιμαστικό σημείο.')] };
+    case 'ai/ask': return { answer: t(`Test answer to “${String(b.question)}”. It does not come from a real AI.`, `Δοκιμαστική απάντηση στην ερώτηση «${String(b.question)}». Δεν προέρχεται από πραγματικό AI.`) };
   }
-  throw new Fail(404, 'Άγνωστο endpoint.');
+  throw new Fail(404, t('Unknown endpoint.', 'Άγνωστο endpoint.'));
 }
 
 export async function mockFetch(method: string, path: string, params: URLSearchParams, body: unknown): Promise<Response> {

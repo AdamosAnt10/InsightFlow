@@ -6,6 +6,7 @@ import { formatCell, formatNumber, TYPE_LABEL } from '../lib/format';
 import { useQuery } from '../lib/useQuery';
 import { EMPTY_SCOPE, useDataset } from '../lib/workspace';
 import { api } from '../services/client';
+import { t } from '../lib/i18n';
 
 export function Explorer() {
   const { dataset } = useDataset();
@@ -17,15 +18,15 @@ export function Explorer() {
         {(s) => (
           <div className="flex min-w-0 flex-col gap-5">
             <Stats items={[
-              { label: 'Γραμμές', value: formatNumber(s.rows), icon: 'database' }, { label: 'Στήλες', value: formatNumber(s.columns), icon: 'table', tone: 'violet' },
-              { label: 'Κενές τιμές', value: formatNumber(s.missing_total), icon: 'search', tone: 'orange' }, { label: 'Διπλές γραμμές', value: formatNumber(s.duplicate_rows), icon: 'file', tone: 'green' },
+              { label: t('Rows', 'Γραμμές'), value: formatNumber(s.rows), icon: 'database' }, { label: t('Columns', 'Στήλες'), value: formatNumber(s.columns), icon: 'table', tone: 'violet' },
+              { label: t('Missing values', 'Κενές τιμές'), value: formatNumber(s.missing_total), icon: 'search', tone: 'orange' }, { label: t('Duplicate rows', 'Διπλές γραμμές'), value: formatNumber(s.duplicate_rows), icon: 'file', tone: 'green' },
             ]} />
-            {(s.missing_total > 0 || s.duplicate_rows > 0) && <Notice>Το dataset έχει κενά ή διπλές γραμμές. <Link to="/cleaning">Καθάρισέ το</Link></Notice>}
+            {(s.missing_total > 0 || s.duplicate_rows > 0) && <Notice>{t('This dataset has missing values or duplicate rows.', 'Το dataset έχει κενά ή διπλές γραμμές.')} <Link to="/cleaning">{t('Clean it', 'Καθάρισέ το')}</Link></Notice>}
             <section className="card">
-              <h2>Στήλες και στατιστικά</h2>
-              <div className="table-wrap" tabIndex={0} role="region" aria-label="Στατιστικά στηλών">
+              <h2>{t('Columns and statistics', 'Στήλες και στατιστικά')}</h2>
+              <div className="table-wrap" tabIndex={0} role="region" aria-label={t('Column statistics', 'Στατιστικά στηλών')}>
                 <table>
-                  <thead><tr><th>Στήλη</th><th>Τύπος</th>{['Κενά', 'Μοναδικές', 'Μέσος όρος', 'Διάμεσος', 'Τυπ. απόκλιση', 'Ελάχιστο', 'Μέγιστο'].map((h) => <th key={h} className="num">{h}</th>)}</tr></thead>
+                  <thead><tr><th>{t('Column', 'Στήλη')}</th><th>{t('Type', 'Τύπος')}</th>{[t('Missing', 'Κενά'), t('Unique', 'Μοναδικές'), t('Average', 'Μέσος όρος'), t('Median', 'Διάμεσος'), t('Std. deviation', 'Τυπ. απόκλιση'), t('Minimum', 'Ελάχιστο'), t('Maximum', 'Μέγιστο')].map((h) => <th key={h} className="num">{h}</th>)}</tr></thead>
                   <tbody>{s.column_stats.map((c) => (
                     <tr key={c.name}>
                       <td>{c.name}</td><td>{TYPE_LABEL[c.type]}</td>
@@ -39,7 +40,7 @@ export function Explorer() {
           </div>
         )}
       </Loadable>
-      <section className="card"><h2>Προεπισκόπηση</h2><RowsTable dataset={dataset} scope={EMPTY_SCOPE} /></section>
+      <section className="card"><h2>{t('Preview', 'Προεπισκόπηση')}</h2><RowsTable dataset={dataset} scope={EMPTY_SCOPE} /></section>
     </>
   );
 }

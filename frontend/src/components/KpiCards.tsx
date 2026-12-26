@@ -3,6 +3,7 @@ import type { Dataset, Scope } from '../services/types';
 import { formatSignedPercent, formatValue } from '../lib/format';
 import { useQuery } from '../lib/useQuery';
 import { Stats } from './Stats';
+import { t } from '../lib/i18n';
 import { Loadable } from './ui';
 
 export function KpiCards({ dataset, scope }: { dataset: Dataset; scope: Scope }) {
@@ -13,9 +14,9 @@ export function KpiCards({ dataset, scope }: { dataset: Dataset; scope: Scope })
         <Stats items={kpis.map((k) => ({
           label: k.label, value: formatValue(k.value, k.format), icon: k.format === 'percent' ? 'pie' : 'bars',
           // Χωρίς πράσινο ή κόκκινο: η εφαρμογή δεν ξέρει αν η αύξηση είναι καλή (έσοδα) ή κακή (κόστος).
-          note: k.change_pct === null ? undefined : `${k.change_pct > 0 ? '▲' : k.change_pct < 0 ? '▼' : '='} ${formatSignedPercent(k.change_pct)} από την προηγούμενη περίοδο`,
+          note: k.change_pct === null ? undefined : `${k.change_pct > 0 ? '▲' : k.change_pct < 0 ? '▼' : '='} ${formatSignedPercent(k.change_pct)} ${t('from the previous period', 'από την προηγούμενη περίοδο')}`,
         }))} />
-      ) : <p className="empty">Δεν έχουν οριστεί KPI. Πρόσθεσέ τα από τις ρυθμίσεις.</p>)}
+      ) : <p className="empty">{t('No KPIs have been set. Add them in Settings.', 'Δεν έχουν οριστεί KPI. Πρόσθεσέ τα από τις ρυθμίσεις.')}</p>)}
     </Loadable>
   );
 }

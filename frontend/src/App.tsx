@@ -13,11 +13,12 @@ import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { t } from './lib/i18n';
 import { Upload } from './pages/Upload';
 
 function Screens() {
   const { user, ready } = useAuth();
-  if (!ready) return <div className="loading" role="status">Φόρτωση…</div>;
+  if (!ready) return <div className="loading" role="status">{t('Loading…', 'Φόρτωση…')}</div>;
   if (!user) return <Login />;
   return (
     <WorkspaceProvider key={user.id}>

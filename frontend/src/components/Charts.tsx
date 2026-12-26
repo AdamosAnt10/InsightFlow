@@ -3,6 +3,7 @@ import {
   Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import type { ChartData, Forecast } from '../services/types';
+import { t } from '../lib/i18n';
 import { formatLabel, formatNumber, formatTick } from '../lib/format';
 
 const MAX_SERIES = 8;
@@ -35,10 +36,10 @@ export function ChartFrame({ chart, head, rows, legend, note }: {
     <figure>
       <div className="mb-2 flex items-start gap-3">
         {!asTable && legend}
-        <button type="button" className="btn btn-small ml-auto print:hidden" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>{asTable ? 'Γράφημα' : 'Πίνακας'}</button>
+        <button type="button" className="btn btn-small ml-auto print:hidden" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>{asTable ? t('Chart', 'Γράφημα') : t('Table', 'Πίνακας')}</button>
       </div>
       {asTable ? (
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Τιμές γραφήματος">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t('Chart values', 'Τιμές γραφήματος')}>
           <table>
             <thead><tr>{head.map((h, i) => <th key={i} className={i ? 'num' : undefined}>{h}</th>)}</tr></thead>
             <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? 'num' : undefined}>{c}</td>)}</tr>)}</tbody>
@@ -80,7 +81,7 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
   const colorOf = useSeriesColors(series.map((s) => s.name));
   const nameOf = (n: string) => (single ? measure : n);
 
-  if (!data.labels.length || !series.length) return <p className="empty">Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα.</p>;
+  if (!data.labels.length || !series.length) return <p className="empty">{t('No data for these filters.', 'Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα.')}</p>;
 
   // Κλειδιά s0, s1… γιατί τα ονόματα των στηλών μπορεί να έχουν τελείες ή αγκύλες.
   let points: Record<string, string | number | null>[] = data.labels.map((label, i) => ({
@@ -92,8 +93,8 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
     points = [...points].sort((a, b) => size(b) - size(a)).slice(0, MAX_BARS);
   }
   const notes = [
-    kept && `Εμφανίζονται οι ${MAX_SERIES} μεγαλύτερες από ${data.series.length} σειρές.`,
-    isBar && data.labels.length > MAX_BARS && `Εμφανίζονται οι ${MAX_BARS} μεγαλύτερες από ${data.labels.length} κατηγορίες.`,
+    kept && t(`Showing the ${MAX_SERIES} largest of ${data.series.length} series.`, `Εμφανίζονται οι ${MAX_SERIES} μεγαλύτερες από ${data.series.length} σειρές.`),
+    isBar && data.labels.length > MAX_BARS && t(`Showing the ${MAX_BARS} largest of ${data.labels.length} categories.`, `Εμφανίζονται οι ${MAX_BARS} μεγαλύτερες από ${data.labels.length} κατηγορίες.`),
   ].filter(Boolean);
   const items = series.map((s) => ({ name: nameOf(s.name), color: colorOf(s.name) }));
 
@@ -112,7 +113,7 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
   return (
     <ChartFrame
       legend={single ? undefined : <Legend items={items} line={!isBar} />}
-      note={notes.length ? `${notes.join(' ')} Όλες οι τιμές είναι στον πίνακα.` : undefined}
+      note={notes.length ? `${notes.join(' ')} ${t('All values are in the table.', 'Όλες οι τιμές είναι στον πίνακα.')}` : undefined}
       head={[xLabel, ...data.series.map((s) => nameOf(s.name))]}
       rows={data.labels.map((l, i) => [formatLabel(l, monthly), ...data.series.map((s) => formatNumber(s.values[i]))])}
       chart={isBar ? (
@@ -148,11 +149,11 @@ export function ForecastChart({ data, monthly }: { data: Forecast; monthly: bool
     const lo = data.lower[i] ?? null; const hi = data.upper[i] ?? null;
     return { label, actual: data.actual[i] ?? null, predicted: data.predicted[i] ?? null, band: lo !== null && hi !== null ? [lo, hi] : null };
   });
-  const items = [{ name: 'Πραγματικές τιμές', color: 'var(--s1)' }, { name: 'Πρόβλεψη (με σκίαση το εύρος)', color: 'var(--s2)' }];
+  const items = [{ name: t('Actual values', 'Πραγματικές τιμές'), color: 'var(--s1)' }, { name: t('Forecast (range shaded)', 'Πρόβλεψη (με σκίαση το εύρος)'), color: 'var(--s2)' }];
   return (
     <ChartFrame
       legend={<Legend items={items} line />}
-      head={[monthly ? 'Μήνας' : 'Ημέρα', 'Πραγματική', 'Πρόβλεψη', 'Κάτω όριο', 'Άνω όριο']}
+      head={[monthly ? t('Month', 'Μήνας') : t('Day', 'Ημέρα'), t('Actual', 'Πραγματική'), t('Forecast', 'Πρόβλεψη'), t('Lower limit', 'Κάτω όριο'), t('Upper limit', 'Άνω όριο')]}
       rows={data.labels.map((l, i) => [formatLabel(l, monthly), ...[data.actual, data.predicted, data.lower, data.upper].map((v) => formatNumber(v[i]))])}
       chart={
         <ResponsiveContainer width="100%" height={320}>
@@ -164,9 +165,9 @@ export function ForecastChart({ data, monthly }: { data: Forecast; monthly: bool
               if (!active || !payload?.length) return null;
               const p = payload[0].payload as (typeof points)[number];
               const entries: Entry[] = [];
-              if (p.actual !== null) entries.push({ name: 'Πραγματική', color: 'var(--s1)', value: formatNumber(p.actual) });
-              if (p.predicted !== null) entries.push({ name: 'Πρόβλεψη', color: 'var(--s2)', value: formatNumber(p.predicted) });
-              if (p.band) entries.push({ name: 'Εύρος', color: 'var(--s2)', value: `${formatNumber(p.band[0])} έως ${formatNumber(p.band[1])}` });
+              if (p.actual !== null) entries.push({ name: t('Actual', 'Πραγματική'), color: 'var(--s1)', value: formatNumber(p.actual) });
+              if (p.predicted !== null) entries.push({ name: t('Forecast', 'Πρόβλεψη'), color: 'var(--s2)', value: formatNumber(p.predicted) });
+              if (p.band) entries.push({ name: t('Range', 'Εύρος'), color: 'var(--s2)', value: `${formatNumber(p.band[0])} ${t('to', 'έως')} ${formatNumber(p.band[1])}` });
               return <Tip title={formatLabel(String(label), monthly)} entries={entries} />;
             }} />
             <Area dataKey="band" fill="var(--s2)" fillOpacity={0.15} stroke="none" activeDot={false} isAnimationActive={false} />

@@ -5,10 +5,11 @@ import { AGG_LABEL, measureLabel } from '../lib/format';
 import { useQuery } from '../lib/useQuery';
 import { PieView } from './AnalyticsCharts';
 import { DataChart } from './Charts';
+import { t } from '../lib/i18n';
 import { asOptions, Loadable, Select } from './ui';
 
 export const AGG_OPTIONS = (Object.keys(AGG_LABEL) as Agg[]).map((value) => ({ value, label: AGG_LABEL[value] }));
-export const INTERVAL_OPTIONS = [{ value: 'day', label: 'Ημέρα' }, { value: 'month', label: 'Μήνας' }];
+export const INTERVAL_OPTIONS = [{ value: 'day', label: t('Day', 'Ημέρα') }, { value: 'month', label: t('Month', 'Μήνας') }];
 
 export function ChartPanel({ dataset, scope, initialX }: { dataset: Dataset; scope: Scope; initialX: string }) {
   const numbers = dataset.columns.filter((c) => c.type === 'number').map((c) => c.name);
@@ -38,15 +39,15 @@ export function ChartPanel({ dataset, scope, initialX }: { dataset: Dataset; sco
   const shown = q.data ?? { x, measure: measureLabel(agg, measureY), groupBy };
   return (
     <section className="card">
-      <h2>{shown.measure} ανά {shown.x}{shown.groupBy ? ` και ${shown.groupBy}` : ''}</h2>
+      <h2>{shown.measure} {t('by', 'ανά')} {shown.x}{shown.groupBy ? ` ${t('and', 'και')} ${shown.groupBy}` : ''}</h2>
       <div className="filter-row print:hidden">
-        <Select label="Ανά" value={x} onChange={setX} options={asOptions(axes)} />
-        <Select label="Υπολογισμός" value={agg} onChange={(v) => setAgg(v as Agg)} options={numbers.length ? AGG_OPTIONS : AGG_OPTIONS.filter((o) => o.value === 'count')} />
-        {agg !== 'count' && <Select label="Στήλη" value={y} onChange={setY} options={asOptions(numbers)} />}
-        {isDate && <Select label="Διάστημα" value={interval} onChange={(v) => setInterval(v as Interval)} options={INTERVAL_OPTIONS} />}
-        {canPie && <Select label="Μορφή" value={shape} onChange={setShape} options={[{ value: 'bar', label: 'Στήλες' }, { value: 'pie', label: 'Πίτα' }]} />}
+        <Select label={t('By', 'Ανά')} value={x} onChange={setX} options={asOptions(axes)} />
+        <Select label={t('Calculation', 'Υπολογισμός')} value={agg} onChange={(v) => setAgg(v as Agg)} options={numbers.length ? AGG_OPTIONS : AGG_OPTIONS.filter((o) => o.value === 'count')} />
+        {agg !== 'count' && <Select label={t('Column', 'Στήλη')} value={y} onChange={setY} options={asOptions(numbers)} />}
+        {isDate && <Select label={t('Interval', 'Διάστημα')} value={interval} onChange={(v) => setInterval(v as Interval)} options={INTERVAL_OPTIONS} />}
+        {canPie && <Select label={t('Chart type', 'Μορφή')} value={shape} onChange={setShape} options={[{ value: 'bar', label: t('Bars', 'Στήλες') }, { value: 'pie', label: t('Pie', 'Πίτα') }]} />}
         {!pie && categories.some((c) => c !== x) && (
-          <Select label="Σύγκριση ανά" value={groupBy ?? ''} onChange={setGroup} options={[{ value: '', label: 'Καμία' }, ...asOptions(categories.filter((c) => c !== x))]} />
+          <Select label={t('Compare by', 'Σύγκριση ανά')} value={groupBy ?? ''} onChange={setGroup} options={[{ value: '', label: t('None', 'Καμία') }, ...asOptions(categories.filter((c) => c !== x))]} />
         )}
       </div>
       <Loadable query={q} height={300}>

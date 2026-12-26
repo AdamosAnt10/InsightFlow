@@ -1,3 +1,4 @@
+import { language, t } from '../lib/i18n';
 import { ApiError } from './error';
 import type {
   Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Estimate, EstimateModel, Forecast, ForecastQuery,
@@ -17,21 +18,21 @@ export const token = {
   clear: () => sessionStorage.removeItem(TOKEN_KEY),
 };
 
-const OFFLINE = 'Δεν υπάρχει σύνδεση με τον server. Έλεγξε ότι το backend τρέχει.';
-const UNREADABLE = 'Ο browser δεν μπόρεσε να διαβάσει το αρχείο. Κλείσ’ το αν είναι ανοιχτό σε άλλο πρόγραμμα, ή αντίγραψέ το στις Λήψεις, και διάλεξέ το ξανά.';
+const OFFLINE = t('Cannot reach the server. Check that the backend is running.', 'Δεν υπάρχει σύνδεση με τον server. Έλεγξε ότι το backend τρέχει.');
+const UNREADABLE = t('The browser could not read the file. Close it if it is open in another program, or copy it to Downloads, and choose it again.', 'Ο browser δεν μπόρεσε να διαβάσει το αρχείο. Κλείσ’ το αν είναι ανοιχτό σε άλλο πρόγραμμα, ή αντίγραψέ το στις Λήψεις, και διάλεξέ το ξανά.');
 
 function failure(status: number, body: unknown, path: string) {
   // Το 401 στο login σημαίνει λάθος κωδικό, όχι ληγμένη σύνδεση.
   if (status === 401 && path !== '/auth/login') onUnauthorized();
   const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-  return new ApiError(status, typeof detail === 'string' ? detail : `Κάτι πήγε στραβά (σφάλμα ${status}).`);
+  return new ApiError(status, typeof detail === 'string' ? detail : t(`Something went wrong (error ${status}).`, `Κάτι πήγε στραβά (σφάλμα ${status}).`));
 }
 
 interface Options { params?: URLSearchParams; json?: unknown; form?: FormData; signal?: AbortSignal }
 
 async function send(method: string, path: string, o: Options = {}): Promise<Response> {
   const query = o.params?.size ? `?${o.params}` : '';
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { 'Accept-Language': language };
   const auth = token.get();
   if (auth) headers.Authorization = `Bearer ${auth}`;
   if (o.json !== undefined) headers['Content-Type'] = 'application/json';
@@ -60,6 +61,7 @@ function uploadWithProgress(form: FormData, onProgress: (share: number) => void)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/datasets');
+    xhr.setRequestHeader('Accept-Language', language);
     const auth = token.get();
     if (auth) xhr.setRequestHeader('Authorization', `Bearer ${auth}`);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };

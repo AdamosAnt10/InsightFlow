@@ -1,6 +1,8 @@
 """Statistics for the Data Explorer and Analytics pages."""
 import numpy as np
 
+from insightflow_db.language import t
+
 from .convert import scalar
 from .errors import BadData
 
@@ -8,9 +10,9 @@ from .errors import BadData
 def column(frame, columns, name, *types):
     match = next((c for c in columns if c["name"] == name), None)
     if match is None:
-        raise BadData(f"Άγνωστη στήλη: {name}")
+        raise BadData(t(f"Unknown column: {name}", f"Άγνωστη στήλη: {name}"))
     if types and match["type"] not in types:
-        raise BadData(f"Η στήλη «{name}» δεν έχει κατάλληλο τύπο")
+        raise BadData(t(f"Column “{name}” does not have a suitable type", f"Η στήλη «{name}» δεν έχει κατάλληλο τύπο"))
     return frame[name]
 
 

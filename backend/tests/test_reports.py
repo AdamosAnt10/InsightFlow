@@ -6,6 +6,7 @@ import pytest
 from app.ai import Insights
 from app.errors import AIError
 from app.report import _axis, _short, _value, to_pdf
+from insightflow_db.language import set_language
 
 
 class FakeAI:
@@ -117,8 +118,15 @@ def test_pdf_survives_long_and_odd_text():
 
 
 def test_greek_formats():
+    set_language("el")
     assert _axis(0, 439_866) == [0, 200_000, 400_000, 600_000] and _axis(-5, 0) == [-6, -4, -2, 0]
     assert _value(1234567.5, "currency") == "1.234.567,50 €"
     assert (_value(1200, "number"), _value(0.125, "percent"), _value(None, "number")) == ("1.200", "12,5%", "–")
     assert (_short(2_500_000, "number"), _short(45_000, "currency"), _short(100, "number")) == (
         "2,5 εκ.", "45 χιλ.", "100")
+
+
+def test_english_formats():
+    assert (_value(1234567.5, "currency"), _value(-5, "currency")) == ("€1,234,567.50", "-€5.00")
+    assert (_value(1234.56, "number"), _value(0.125, "percent"), _value(None, "number")) == ("1,234.56", "12.5%", "–")
+    assert (_short(2_500_000, "number"), _short(45_000, "currency"), _short(3e9, "number")) == ("2.5M", "45K", "3B")

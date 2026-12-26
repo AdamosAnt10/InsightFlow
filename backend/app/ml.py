@@ -7,6 +7,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from insightflow_db.language import t
+
 from .convert import rows_from_frame, scalar
 from .errors import BadData
 from .stats import column as pick
@@ -54,14 +56,14 @@ def forecast(chart, interval, agg, periods, first_day=None, last_day=None):
     """
     periods = periods or DEFAULT_PERIODS[interval]
     if not 1 <= periods <= MAX_PERIODS[interval]:
-        raise BadData(f"Η πρόβλεψη μπορεί να καλύψει από 1 έως {MAX_PERIODS[interval]} περιόδους")
+        raise BadData(t(f"A forecast can cover 1 to {MAX_PERIODS[interval]} periods", f"Η πρόβλεψη μπορεί να καλύψει από 1 έως {MAX_PERIODS[interval]} περιόδους"))
     freq = FREQUENCY[interval]
     if not chart["labels"]:
-        raise BadData("Δεν υπάρχουν δεδομένα για πρόβλεψη")
+        raise BadData(t("There is no data to forecast", "Δεν υπάρχουν δεδομένα για πρόβλεψη"))
     known = pd.Series(chart["series"][0]["values"], dtype="float64",
                       index=pd.PeriodIndex(chart["labels"], freq=freq))
     if known.index[-1].ordinal - known.index[0].ordinal >= MAX_HISTORY:
-        raise BadData("Οι ημερομηνίες καλύπτουν υπερβολικά μεγάλο διάστημα για πρόβλεψη ανά ημέρα")
+        raise BadData(t("The dates cover too long a period for a daily forecast", "Οι ημερομηνίες καλύπτουν υπερβολικά μεγάλο διάστημα για πρόβλεψη ανά ημέρα"))
     actual = known.reindex(pd.period_range(known.index[0], known.index[-1], freq=freq))
     if agg != "avg":
         actual = actual.fillna(0.0)  # no rows in a period means a total of zero
@@ -74,8 +76,8 @@ def forecast(chart, interval, agg, periods, first_day=None, last_day=None):
             train = train.iloc[:-1]
     count = int(train.notna().sum())
     if count < MIN_PERIODS[interval]:
-        unit = "μήνες" if interval == "month" else "ημέρες"
-        raise BadData(f"Η πρόβλεψη χρειάζεται τουλάχιστον {MIN_PERIODS[interval]} ολόκληρες περιόδους ({unit})")
+        unit = t("months", "μήνες") if interval == "month" else t("days", "ημέρες")
+        raise BadData(t(f"A forecast needs at least {MIN_PERIODS[interval]} complete periods ({unit})", f"Η πρόβλεψη χρειάζεται τουλάχιστον {MIN_PERIODS[interval]} ολόκληρες περιόδους ({unit})"))
 
     index = pd.period_range(train.index[0], actual.index[-1] + periods, freq=freq)
     history = train.to_numpy()
@@ -117,7 +119,7 @@ def anomalies(frame, columns, name, limit):
 
     values = pick(frame, columns, name, "number").dropna()
     if len(values) < 20:
-        raise BadData("Χρειάζονται τουλάχιστον 20 τιμές για εντοπισμό ανωμαλιών")
+        raise BadData(t("At least 20 values are needed to find unusual ones", "Χρειάζονται τουλάχιστον 20 τιμές για εντοπισμό ανωμαλιών"))
     low, high = values.quantile([0.25, 0.75])
     spread = high - low
     if spread > 0:
@@ -150,10 +152,10 @@ def segments(frame, columns, names, k=None):
         pick(frame, columns, name, "number")
     data = frame[names].dropna()
     if len(data) < 10:
-        raise BadData("Χρειάζονται τουλάχιστον 10 γραμμές χωρίς κενά για ομαδοποίηση")
+        raise BadData(t("At least 10 rows without missing values are needed to make segments", "Χρειάζονται τουλάχιστον 10 γραμμές χωρίς κενά για ομαδοποίηση"))
     distinct = len(data.drop_duplicates())
     if distinct < (k or 2):
-        raise BadData("Οι διαφορετικές τιμές είναι πολύ λίγες για τόσες ομάδες")
+        raise BadData(t("There are too few different values for that many segments", "Οι διαφορετικές τιμές είναι πολύ λίγες για τόσες ομάδες"))
     scaled = StandardScaler().fit_transform(data)
 
     def fit(count):
