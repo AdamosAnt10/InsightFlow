@@ -166,6 +166,7 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     return { total_datasets: table.size, total_rows: [...table.values()].reduce((a, t) => a + t.meta.rows, 0), total_analyses: activity.filter((a) => a.kind === 'analysis').length, recent_activity: activity.slice(0, 10) };
   }
   if (path === '/ai/status') return { enabled: true };
+  if (path === '/datasets/demo') return add('Demo πωλήσεις.csv', sampleRows());
   if (path === '/datasets' && method === 'GET') return [...table.values()].map((t) => t.meta);
   if (path === '/datasets') {
     const file = (body as FormData).get('file') as File;

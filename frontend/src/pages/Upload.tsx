@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { DemoButton } from '../components/DemoButton';
 import { IconTile } from '../components/Icon';
 import { Notice, PageHead } from '../components/ui';
 import { errorText } from '../lib/format';
@@ -46,6 +47,8 @@ export function Upload() {
             <p>Σύρε εδώ το αρχείο σου ή διάλεξέ το από τον υπολογιστή.</p>
             <input ref={input} type="file" accept=".csv,.xlsx" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
             <button type="button" className="btn btn-primary self-center" onClick={() => input.current?.click()}>Επιλογή αρχείου</button>
+            <p className="hint">Δεν έχεις κάποιο αρχείο; Υπάρχουν έτοιμες φανταστικές πωλήσεις δύο ετών.</p>
+            <DemoButton onDone={() => navigate('/overview')} />
           </>
         )}
       </section>

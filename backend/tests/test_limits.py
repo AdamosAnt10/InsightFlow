@@ -79,6 +79,7 @@ def test_storage_limits(demo_client, monkeypatch):
     user.ok("POST", path + "/clean", 201, **clean)
     assert user("POST", path + "/clean", **clean).status_code == 409
     assert user.upload("a,b\n1,2\n").status_code == 409
+    assert user("POST", "/datasets/demo").status_code == 409
     user.ok("POST", path + "/reports", 201, json={"title": "x"})
     assert user("POST", path + "/reports", json={"title": "x"}).status_code == 409
     monkeypatch.setattr(module, "MAX_DATASETS", 9)

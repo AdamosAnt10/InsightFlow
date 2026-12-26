@@ -70,6 +70,7 @@ endpoints (π.χ. `/analytics/{id}/kpis`, `/datasets/upload`), ισχύουν τ
 
 ### Analytics
 - Bar, line, pie: το υπάρχον `/chart`.
+- `POST /datasets/demo` -> 201 dataset με έτοιμες φανταστικές πωλήσεις
 - `GET /datasets/{id}/scatter?x=&y=&limit=1000` -> `{points:[[x,y]], total}` (δείγμα αν total > limit)
 - `GET /datasets/{id}/histogram?column=&bins=20` -> `{bins:[{from, to, count}]}`
 - Και τα δύο δέχονται `from`, `to`, `filter` όπως το `/chart`.

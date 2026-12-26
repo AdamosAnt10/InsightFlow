@@ -22,7 +22,7 @@ from .errors import AIError, BadData
 from .limits import HOUR, Limits, client_ip, heavy
 
 add_database_package()
-from insightflow_db import Conflict, Database, InvalidQuery, NotFound  # noqa: E402
+from insightflow_db import Conflict, Database, InvalidQuery, NotFound, demo  # noqa: E402
 
 log = logging.getLogger("insightflow")
 MB = 1024 * 1024
@@ -242,6 +242,16 @@ def upload_dataset(file: UploadFile, request: Request, user: User, db: Db):
     dataset = db.create_dataset(
         user["id"], stem.strip()[:200] or "Χωρίς όνομα", columns, rows_from_frame(frame, columns),
         ingest.suggest_config(columns, frame, percent), file_type=file_type)
+    db.log_activity(user["id"], "upload", dataset["id"], dataset["name"])
+    return dataset
+
+
+@api.post("/datasets/demo", status_code=201, dependencies=[Heavy])
+def add_demo_dataset(request: Request, user: User, db: Db):
+    """Made-up sales, for visitors without a file of their own."""
+    request.app.state.limits.hit(("write", user["id"], 60, HOUR))
+    request.app.state.limits.room(db, user["id"])
+    dataset = demo.seed(db, user["id"])
     db.log_activity(user["id"], "upload", dataset["id"], dataset["name"])
     return dataset
 

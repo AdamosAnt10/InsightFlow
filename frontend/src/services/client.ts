@@ -112,6 +112,7 @@ export const api = {
     form.append('file', new Blob([content], { type: file.type }), file.name);
     return IS_MOCK ? json<Dataset>('POST', '/datasets', { form }) : uploadWithProgress(form, onProgress);
   },
+  addDemo: () => json<Dataset>('POST', '/datasets/demo'),
   overview: (signal?: AbortSignal) => json<Overview>('GET', '/overview', { signal }),
   summary: (id: Id, signal?: AbortSignal) => json<Summary>('GET', `${ds(id)}/summary`, { signal }),
   correlations: (id: Id, signal?: AbortSignal) => json<Correlations>('GET', `${ds(id)}/correlations`, { signal }),

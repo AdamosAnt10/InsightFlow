@@ -189,3 +189,12 @@ def test_other_users_get_404(client, user, other):
             checked += 1
     assert checked >= 18
     assert user.ok("GET", "/datasets") == [dataset]
+
+
+def test_demo_dataset(client, user, other):
+    assert client.post("/api/datasets/demo").status_code == 401
+    dataset = user.ok("POST", "/datasets/demo", 201)
+    assert dataset["rows"] == 2920 and dataset["config"]["date_column"] == "Ημερομηνία"
+    assert user.ok("GET", "/overview")["recent_activity"][0]["kind"] == "upload"
+    assert other.ok("GET", "/datasets") == []
+    assert other("GET", f"/datasets/{dataset['id']}").status_code == 404

@@ -7,6 +7,7 @@ import { useQuery } from '../lib/useQuery';
 import { useWorkspace } from '../lib/workspace';
 import { api, IS_MOCK } from '../services/client';
 import { Logo } from './Art';
+import { DemoButton } from './DemoButton';
 import { Icon, IconTile, type IconName } from './Icon';
 import { Popover } from './Popover';
 import { Loadable, Notice, Select } from './ui';
@@ -169,5 +170,6 @@ export const EmptyState = () => (
     <h2>Ανέβασε το πρώτο σου αρχείο</h2>
     <p className="text-muted">Χρειάζεται ένα CSV ή Excel για να εμφανιστούν τα KPI και τα γραφήματα.</p>
     <Link className="btn btn-primary self-center" to="/upload">Ανέβασμα αρχείου</Link>
+    <DemoButton />
   </div>
 );
