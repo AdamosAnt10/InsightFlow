@@ -1,0 +1,43 @@
+import { useId, type ReactNode } from 'react';
+import { IconTile, type IconName, type Tone } from './Icon';
+
+export const PageHead = ({ title, icon, tone, children }: { title: string; icon: IconName; tone?: Tone; children?: ReactNode }) => (
+  <header className="flex items-center gap-4"><IconTile name={icon} tone={tone} /><div className="min-w-0"><h1>{title}</h1>{children && <p className="break-words text-muted">{children}</p>}</div></header>
+);
+
+export function Notice({ kind = 'info', children, onRetry }: { kind?: 'info' | 'error' | 'ok'; children: ReactNode; onRetry?: () => void }) {
+  return (
+    <div className={`notice notice-${kind}`} role={kind === 'error' ? 'alert' : 'status'}>
+      <span aria-hidden="true">{kind === 'error' ? '⚠' : kind === 'ok' ? '✓' : 'ℹ'}</span>
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+      {onRetry && <button type="button" className="btn btn-small" onClick={onRetry}>Δοκίμασε ξανά</button>}
+    </div>
+  );
+}
+
+export function Select({ label, value, onChange, options, disabled }: {
+  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+export const asOptions = (names: string[]) => names.map((n) => ({ value: n, label: n }));
+
+/** Σφάλμα, πρώτη φόρτωση ή περιεχόμενο. Στην ανανέωση το παλιό περιεχόμενο μένει αχνό. */
+export function Loadable<T>({ query, children, height = 220 }: {
+  query: { data: T | null; error: string | null; loading: boolean; reload: () => void };
+  children: (data: T) => ReactNode;
+  height?: number;
+}) {
+  if (query.error) return <Notice kind="error" onRetry={query.reload}>{query.error}</Notice>;
+  if (query.data === null) return query.loading ? <div className="loading" style={{ minHeight: height }} role="status">Φόρτωση…</div> : null;
+  return <div className={query.loading ? 'refreshing opacity-50 transition-opacity delay-100 motion-reduce:transition-none' : undefined} aria-busy={query.loading}>{children(query.data)}</div>;
+}

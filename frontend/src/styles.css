@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+
+@custom-variant dark {
+  @media screen {
+    &:where([data-theme='dark'], [data-theme='dark'] *) { @slot; }
+  }
+}
+
+/* Χρώματα: ένα σύνολο για ανοιχτό (προεπιλογή) και ένα για σκούρο θέμα. Τα γραφήματα χρησιμοποιούν τα ίδια. */
+:root {
+  color-scheme: light;
+  --page: #f3f6fd; --surface: #fff; --ink: #141b34; --ink-2: #55607a; --grid: #e6ebf5; --axis: #c3cbdc;
+  --border: rgba(30, 50, 100, .1); --control: #7d88a3; --hover: rgba(30, 60, 130, .06); --shadow: 0 2px 14px rgba(40, 70, 140, .08);
+  --accent: #2563eb; --accent-ink: #1d56d0; --accent-wash: #e8f0ff; --danger: #b92a2b; --ok: #006c10;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+/* Μόνο στην οθόνη: η εκτύπωση βγαίνει πάντα με το ανοιχτό θέμα. */
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --page: #0c1122; --surface: #161d33; --ink: #eef1fa; --ink-2: #a3adc6; --grid: #29324d; --axis: #465273;
+    --border: rgba(255, 255, 255, .1); --control: #7482a6; --hover: rgba(255, 255, 255, .07); --shadow: none;
+    --accent: #2563eb; --accent-ink: #8db8ff; --accent-wash: #1c2d57; --danger: #c93435; --ok: #53c556;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-2);
+  --color-line: var(--grid);
+  --color-edge: var(--border);
+  --color-control: var(--control);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-nav: #141c38;
+  --color-nav-ink: #d5dcf0;
+  --color-nav-muted: #a4b0d0;
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-series: var(--s1);
+}
+
+@layer base {
+  body { @apply bg-page font-sans text-[15px]/normal text-ink; }
+  h1 { @apply text-[1.6rem]/tight font-bold md:text-[1.9rem]/tight; }
+  h2 { @apply text-[1.12rem]/snug font-semibold; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  button { @apply cursor-pointer; }
+  input:not([type='checkbox'], [type='file']), select { @apply h-9.5 max-w-full rounded-xl border border-control bg-surface px-3 disabled:cursor-not-allowed disabled:opacity-55; }
+  table { @apply w-full border-collapse text-[.9rem]; }
+  th, td { @apply border-b border-line px-3 py-2 text-left whitespace-nowrap; }
+  th { @apply sticky top-0 bg-surface font-semibold text-muted; }
+}
+
+/* Ό,τι επαναλαμβάνεται σε πολλές σελίδες. Τα υπόλοιπα είναι utilities μέσα στα components. */
+@layer components {
+  .card { @apply flex min-w-0 flex-col gap-3.5 rounded-2xl border border-edge bg-surface p-5 shadow-(--shadow) print:break-inside-avoid print:shadow-none; }
+  .btn { @apply inline-flex min-h-9.5 items-center justify-center self-start rounded-xl border border-control bg-surface px-4 whitespace-nowrap text-ink no-underline enabled:hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-55 dark:enabled:hover:brightness-125; }
+  .btn-primary { @apply border-accent bg-accent text-white; }
+  .btn-danger { @apply border-danger bg-danger text-white; }
+  .btn-small { @apply min-h-8 rounded-lg px-3 text-[.88rem]; }
+  .side { @apply bg-nav text-nav-ink scheme-dark; }
+  .side .field label { @apply text-nav-muted; }
+  .side .field select { @apply border-[#6474a5] bg-[#1e2848] text-white; }
+  .side :focus-visible { @apply outline-white; }
+  .more { @apply inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-accent-ink hover:underline; }
+  .link { @apply whitespace-nowrap underline; }
+  .field { @apply flex min-w-0 flex-col gap-1; }
+  .field label, .checks legend { @apply text-[.82rem] text-muted; }
+  .field label:has(input) { @apply flex flex-col gap-1; }
+  .field label input { @apply text-[15px] text-ink; }
+  .filter-row { @apply flex flex-wrap items-end gap-3; }
+  .filter-row select { @apply max-w-55 min-w-30; }
+  .filter-row > .btn { @apply self-end; }
+  .checks { @apply flex flex-wrap gap-x-4 gap-y-1; }
+  .checks label { @apply flex min-h-8 items-center gap-1.5; }
+  .actions { @apply flex flex-wrap items-center gap-2.5; }
+  .hint { @apply text-[.85rem] text-muted; }
+  .empty { @apply py-5 text-muted; }
+  .loading { @apply grid min-h-55 place-items-center text-muted; }
+  .notice { @apply flex items-center gap-2.5 rounded-xl border border-edge bg-accent-wash px-3.5 py-2.5; }
+  .notice a { @apply underline; }
+  .notice-error { @apply border-danger bg-surface; }
+  .notice-ok { @apply border-ok bg-surface; }
+  .table-wrap { @apply max-h-115 overflow-auto rounded-xl border border-edge; }
+  .num { @apply text-right tabular-nums; }
+}

@@ -1,0 +1,180 @@
+import { useRef, useState, type ReactNode } from 'react';
+import {
+  Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
+import type { ChartData, Forecast } from '../services/types';
+import { formatLabel, formatNumber, formatTick } from '../lib/format';
+
+const MAX_SERIES = 8;
+const MAX_BARS = 20;
+export const axis = { tick: { fill: 'var(--ink-2)', fontSize: 12 }, stroke: 'var(--axis)', tickLine: false } as const;
+export const margin = { top: 8, right: 16, bottom: 4, left: 4 };
+
+interface Entry { name: string; color: string; value: string }
+export function Tip({ title, entries }: { title: string; entries: Entry[] }) {
+  return (
+    <div className="rounded-lg border border-edge bg-surface px-3 py-2 text-[.86rem] shadow-lg">
+      <div className="text-muted">{title}</div>
+      {entries.map((e) => (
+        <div className="flex items-center gap-2" key={e.name}><i className="h-[3px] w-3 shrink-0 rounded-sm" style={{ background: e.color }} /><b>{e.value}</b><span className="text-muted">{e.name}</span></div>
+      ))}
+    </div>
+  );
+}
+
+export const Legend = ({ items, line }: { items: { name: string; color: string }[]; line?: boolean }) => (
+  <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[.86rem] text-muted">{items.map((i) => <li key={i.name} className="flex items-center gap-1.5"><i className={line ? 'h-[3px] w-4 shrink-0 rounded-sm' : 'size-2.5 shrink-0 rounded-[3px]'} style={{ background: i.color }} />{i.name}</li>)}</ul>
+);
+
+/** Κάθε γράφημα έχει και μορφή πίνακα με όλες τις τιμές. */
+export function ChartFrame({ chart, head, rows, legend, note }: {
+  chart: ReactNode; head: string[]; rows: string[][]; legend?: ReactNode; note?: string;
+}) {
+  const [asTable, setAsTable] = useState(false);
+  return (
+    <figure>
+      <div className="mb-2 flex items-start gap-3">
+        {!asTable && legend}
+        <button type="button" className="btn btn-small ml-auto print:hidden" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>{asTable ? 'Γράφημα' : 'Πίνακας'}</button>
+      </div>
+      {asTable ? (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Τιμές γραφήματος">
+          <table>
+            <thead><tr>{head.map((h, i) => <th key={i} className={i ? 'num' : undefined}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? 'num' : undefined}>{c}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      ) : chart}
+      {note && !asTable && <p className="hint">{note}</p>}
+    </figure>
+  );
+}
+
+/** Κάθε σειρά κρατά το χρώμα της όταν τα φίλτρα αλλάζουν το ποιες σειρές φαίνονται. */
+function useSeriesColors(names: string[]) {
+  const slots = useRef(new Map<string, number>());
+  const shown = new Set(names);
+  const taken = new Set(names.map((n) => slots.current.get(n)).filter((s) => s !== undefined));
+  for (const n of names) {
+    if (slots.current.has(n)) continue;
+    // Προτίμησε θέση που δεν έχει δοθεί ποτέ, αλλιώς μια που δεν φαίνεται τώρα.
+    const ever = new Set(slots.current.values());
+    const all = Array.from({ length: MAX_SERIES }, (_, i) => i);
+    const slot = all.find((i) => !ever.has(i)) ?? all.find((i) => !taken.has(i)) ?? 0;
+    for (const [k, v] of slots.current) if (v === slot && !shown.has(k)) slots.current.delete(k);
+    slots.current.set(n, slot);
+    taken.add(slot);
+  }
+  return (n: string) => `var(--s${(slots.current.get(n) ?? 0) + 1})`;
+}
+
+const weight = (values: (number | null)[]) => values.reduce<number>((a, v) => a + Math.abs(v ?? 0), 0);
+
+export function DataChart({ data, kind, measure, xLabel, monthly }: {
+  data: ChartData; kind: 'line' | 'bar'; measure: string; xLabel: string; monthly?: boolean;
+}) {
+  const single = data.series.length === 1;
+  const kept = data.series.length > MAX_SERIES
+    ? new Set([...data.series].sort((a, b) => weight(b.values) - weight(a.values)).slice(0, MAX_SERIES).map((s) => s.name)) : null;
+  const series = data.series.filter((s) => !kept || kept.has(s.name));
+  const colorOf = useSeriesColors(series.map((s) => s.name));
+  const nameOf = (n: string) => (single ? measure : n);
+
+  if (!data.labels.length || !series.length) return <p className="empty">Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα.</p>;
+
+  // Κλειδιά s0, s1… γιατί τα ονόματα των στηλών μπορεί να έχουν τελείες ή αγκύλες.
+  let points: Record<string, string | number | null>[] = data.labels.map((label, i) => ({
+    label, ...Object.fromEntries(series.map((s, j) => [`s${j}`, s.values[i] ?? null])),
+  }));
+  const isBar = kind === 'bar';
+  if (isBar) {
+    const size = (p: (typeof points)[number]) => series.reduce((a, _, j) => a + Number(p[`s${j}`] ?? 0), 0);
+    points = [...points].sort((a, b) => size(b) - size(a)).slice(0, MAX_BARS);
+  }
+  const notes = [
+    kept && `Εμφανίζονται οι ${MAX_SERIES} μεγαλύτερες από ${data.series.length} σειρές.`,
+    isBar && data.labels.length > MAX_BARS && `Εμφανίζονται οι ${MAX_BARS} μεγαλύτερες από ${data.labels.length} κατηγορίες.`,
+  ].filter(Boolean);
+  const items = series.map((s) => ({ name: nameOf(s.name), color: colorOf(s.name) }));
+
+  const tooltip = (
+    <Tooltip
+      cursor={isBar ? { fill: 'var(--hover)' } : { stroke: 'var(--axis)', strokeWidth: 1 }}
+      isAnimationActive={false}
+      content={({ active, payload, label }) => (active && payload?.length ? (
+        <Tip title={formatLabel(String(label), monthly)} entries={series.map((s, j) => ({
+          name: nameOf(s.name), color: colorOf(s.name), value: formatNumber(payload[0].payload[`s${j}`] as number | null),
+        }))} />
+      ) : null)}
+    />
+  );
+
+  return (
+    <ChartFrame
+      legend={single ? undefined : <Legend items={items} line={!isBar} />}
+      note={notes.length ? `${notes.join(' ')} Όλες οι τιμές είναι στον πίνακα.` : undefined}
+      head={[xLabel, ...data.series.map((s) => nameOf(s.name))]}
+      rows={data.labels.map((l, i) => [formatLabel(l, monthly), ...data.series.map((s) => formatNumber(s.values[i]))])}
+      chart={isBar ? (
+        <ResponsiveContainer width="100%" height={Math.max(160, points.length * (series.length * 16 + 18) + 40)}>
+          <BarChart data={points} layout="vertical" margin={margin} barGap={2}>
+            <CartesianGrid horizontal={false} stroke="var(--grid)" />
+            <XAxis type="number" tickFormatter={formatTick} {...axis} axisLine={false} />
+            <YAxis type="category" dataKey="label" width={120} interval={0} {...axis} tickFormatter={(v: string) => (v.length > 16 ? `${v.slice(0, 15)}…` : v)} />
+            {tooltip}
+            {series.map((s, j) => <Bar key={s.name} dataKey={`s${j}`} fill={colorOf(s.name)} radius={[0, 4, 4, 0]} maxBarSize={single ? 20 : 14} isAnimationActive={false} />)}
+          </BarChart>
+        </ResponsiveContainer>
+      ) : (
+        <ResponsiveContainer width="100%" height={280}>
+          <LineChart data={points} margin={margin}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" tickFormatter={(v: string) => formatLabel(v, monthly)} minTickGap={36} {...axis} />
+            <YAxis tickFormatter={formatTick} width={64} {...axis} axisLine={false} />
+            {tooltip}
+            {series.map((s, j) => (
+              <Line key={s.name} dataKey={`s${j}`} stroke={colorOf(s.name)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" type="linear"
+                dot={points.length === 1 ? { r: 4, fill: colorOf(s.name) } : false} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      )}
+    />
+  );
+}
+
+export function ForecastChart({ data, monthly }: { data: Forecast; monthly: boolean }) {
+  const points = data.labels.map((label, i) => {
+    const lo = data.lower[i] ?? null; const hi = data.upper[i] ?? null;
+    return { label, actual: data.actual[i] ?? null, predicted: data.predicted[i] ?? null, band: lo !== null && hi !== null ? [lo, hi] : null };
+  });
+  const items = [{ name: 'Πραγματικές τιμές', color: 'var(--s1)' }, { name: 'Πρόβλεψη (με σκίαση το εύρος)', color: 'var(--s2)' }];
+  return (
+    <ChartFrame
+      legend={<Legend items={items} line />}
+      head={[monthly ? 'Μήνας' : 'Ημέρα', 'Πραγματική', 'Πρόβλεψη', 'Κάτω όριο', 'Άνω όριο']}
+      rows={data.labels.map((l, i) => [formatLabel(l, monthly), ...[data.actual, data.predicted, data.lower, data.upper].map((v) => formatNumber(v[i]))])}
+      chart={
+        <ResponsiveContainer width="100%" height={320}>
+          <ComposedChart data={points} margin={margin}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" tickFormatter={(v: string) => formatLabel(v, monthly)} minTickGap={36} {...axis} />
+            <YAxis tickFormatter={formatTick} width={64} {...axis} axisLine={false} />
+            <Tooltip isAnimationActive={false} cursor={{ stroke: 'var(--axis)' }} content={({ active, payload, label }) => {
+              if (!active || !payload?.length) return null;
+              const p = payload[0].payload as (typeof points)[number];
+              const entries: Entry[] = [];
+              if (p.actual !== null) entries.push({ name: 'Πραγματική', color: 'var(--s1)', value: formatNumber(p.actual) });
+              if (p.predicted !== null) entries.push({ name: 'Πρόβλεψη', color: 'var(--s2)', value: formatNumber(p.predicted) });
+              if (p.band) entries.push({ name: 'Εύρος', color: 'var(--s2)', value: `${formatNumber(p.band[0])} έως ${formatNumber(p.band[1])}` });
+              return <Tip title={formatLabel(String(label), monthly)} entries={entries} />;
+            }} />
+            <Area dataKey="band" fill="var(--s2)" fillOpacity={0.15} stroke="none" activeDot={false} isAnimationActive={false} />
+            <Line dataKey="actual" stroke="var(--s1)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            <Line dataKey="predicted" stroke="var(--s2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      }
+    />
+  );
+}

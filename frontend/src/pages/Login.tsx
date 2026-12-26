@@ -1,0 +1,58 @@
+import { useState, type FormEvent } from 'react';
+import { api, IS_MOCK } from '../services/client';
+import { useAuth } from '../lib/auth';
+import { errorText } from '../lib/format';
+import { Logo, Robot, Wave } from '../components/Art';
+import { Icon, type IconName } from '../components/Icon';
+import { Notice } from '../components/ui';
+
+const FEATURES: [IconName, string][] = [
+  ['upload', 'Ανέβασε αρχεία CSV και Excel'], ['sparkles', 'Καθάρισε κενά και διπλές γραμμές'], ['bars', 'Δες KPI, γραφήματα και προβλέψεις'],
+];
+
+export function Login() {
+  const { signIn, notice } = useAuth();
+  const [isNew, setIsNew] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const get = (k: string) => String(f.get(k) ?? '');
+    setBusy(true); setError(null);
+    try {
+      signIn(isNew ? await api.register(get('name').trim(), get('email').trim(), get('password')) : await api.login(get('email').trim(), get('password')));
+    } catch (err) { setError(errorText(err)); setBusy(false); }
+  };
+
+  return (
+    <div className="min-h-screen lg:grid lg:grid-cols-2">
+      <section className="side relative isolate flex flex-col gap-10 overflow-hidden p-6 lg:justify-between lg:p-12">
+        <Logo />
+        <div className="hidden flex-col gap-6 lg:flex">
+          <p className="max-w-md text-[2.2rem]/tight font-bold text-white">Μετάτρεψε τα δεδομένα σου σε χρήσιμα συμπεράσματα.</p>
+          <ul className="flex flex-col gap-4 text-[1.05rem]">{FEATURES.map(([icon, text]) => <li key={text} className="flex items-center gap-3"><Icon name={icon} className="size-6 text-[#6fb1ff]" />{text}</li>)}</ul>
+        </div>
+        <Wave className="absolute inset-x-0 bottom-0 -z-10 hidden h-72 w-full opacity-50 lg:block" />
+        <Robot className="hidden w-40 self-end lg:block" />
+      </section>
+      <main className="grid place-items-center px-5 py-10">
+        <form className="card w-full max-w-[420px] p-7" onSubmit={submit}>
+          <h1>{isNew ? 'Δημιουργία λογαριασμού' : 'Σύνδεση'}</h1>
+          {IS_MOCK && <Notice>Demo έκδοση με ψεύτικα δεδομένα. Οποιοδήποτε email και κωδικός λειτουργούν, μη βάλεις πραγματικό κωδικό.</Notice>}
+          {error ? <Notice kind="error">{error}</Notice> : notice && <Notice>{notice}</Notice>}
+          {isNew && <div className="field"><label htmlFor="name">Όνομα</label><input id="name" name="name" autoComplete="name" required /></div>}
+          <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
+          <div className="field"><label htmlFor="password">Κωδικός</label>
+            <input id="password" name="password" type="password" autoComplete={isNew ? 'new-password' : 'current-password'} minLength={isNew ? 8 : undefined} required />
+            {isNew && <span className="hint">Τουλάχιστον 8 χαρακτήρες.</span>}</div>
+          <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Περίμενε…' : isNew ? 'Δημιουργία λογαριασμού' : 'Σύνδεση'}</button>
+          <button type="button" className="link self-center" onClick={() => { setIsNew(!isNew); setError(null); }}>
+            {isNew ? 'Έχω ήδη λογαριασμό' : 'Δεν έχω λογαριασμό'}
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}

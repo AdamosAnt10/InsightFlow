@@ -1,0 +1,460 @@
+"""InsightFlow API. Start with: python -m uvicorn app.main:create_app --factory"""
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
+from psycopg import OperationalError
+from pydantic import AfterValidator, BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import cleaning, ingest, ml, security, stats
+from .ai import Assistant, build_context, create_assistant
+from .config import add_database_package, load_settings
+from .convert import frame_from_rows, rows_from_frame
+from .errors import AIError, BadData
+
+add_database_package()
+from insightflow_db import Conflict, Database, InvalidQuery, NotFound  # noqa: E402
+
+log = logging.getLogger("insightflow")
+MAX_UPLOAD = 20 * 1024 * 1024
+MEDIA_TYPES = {"csv": "text/csv; charset=utf-8",
+               "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+
+# --- request bodies ------------------------------------------------------
+
+def _not_blank(value):
+    value = value.replace("\x00", "").strip()
+    if not value:
+        raise ValueError("δεν μπορεί να είναι κενό")
+    return value
+
+
+Name = Annotated[str, Field(max_length=200), AfterValidator(_not_blank)]
+Email = Annotated[str, Field(max_length=254, pattern=r"^\s*[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+\s*$")]
+Password = Annotated[str, Field(min_length=8, max_length=200)]
+
+
+class Register(BaseModel):
+    name: Name
+    email: Email
+    password: Password
+
+
+class Login(BaseModel):
+    email: Annotated[str, Field(max_length=254)]
+    password: Annotated[str, Field(max_length=200)]
+
+
+class Profile(BaseModel):
+    name: Name
+
+
+class PasswordChange(BaseModel):
+    current_password: Annotated[str, Field(max_length=200)]
+    new_password: Password
+
+
+class Kpi(BaseModel):
+    column: str | None = None
+    agg: Literal["sum", "avg", "count"]
+    label: Annotated[str, Field(max_length=200)] = ""
+    format: Literal["number", "currency", "percent"] = "number"
+
+
+class Config(BaseModel):
+    date_column: str | None = None
+    kpis: Annotated[list[Kpi], Field(max_length=20)] = []
+
+
+class DatasetUpdate(BaseModel):
+    name: Name | None = None
+    config: Config | None = None
+
+
+class CleanRequest(BaseModel):
+    name: Name | None = None
+    steps: Annotated[list[cleaning.Step], Field(min_length=1, max_length=50)]
+
+
+class Filter(BaseModel):
+    column: str
+    value: str
+
+
+class Scope(BaseModel):
+    date_from: str | None = Field(None, alias="from")
+    date_to: str | None = Field(None, alias="to")
+    filters: list[Filter] = []
+
+    def options(self):
+        return {"date_from": self.date_from, "date_to": self.date_to,
+                "filters": [(f.column, f.value) for f in self.filters]}
+
+
+class Question(Scope):
+    question: Annotated[str, Field(max_length=1000), AfterValidator(_not_blank)]
+
+
+# --- dependencies --------------------------------------------------------
+
+def database(request: Request):
+    return request.app.state.db
+
+
+def current_user(request: Request,
+                 token: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]):
+    user_id = security.read_token(token.credentials, request.app.state.settings.jwt_secret) if token else None
+    user = request.app.state.db.get_user(user_id) if user_id is not None else None
+    if user is None:
+        raise HTTPException(401, "Χρειάζεται σύνδεση", {"WWW-Authenticate": "Bearer"})
+    return user
+
+
+class OwnDataset:
+    """A dataset of the current user. Someone else's gives 404 like a missing one."""
+
+    def __init__(self, dataset_id: int, db: Annotated[Database, Depends(database)],
+                 user: Annotated[dict, Depends(current_user)]):
+        self.db, self.user_id, self.id = db, user["id"], dataset_id
+        self.info = db.get_dataset(self.user_id, dataset_id)
+        self.columns = self.info["columns"]
+
+    def frame(self, **scope):
+        return frame_from_rows(self.db.iter_rows(self.user_id, self.id, **scope), self.columns)
+
+
+Db = Annotated[Database, Depends(database)]
+User = Annotated[dict, Depends(current_user)]
+Dataset = Annotated[OwnDataset, Depends()]
+
+
+def scope_from_query(
+    dataset: Dataset,
+    date_from: Annotated[str | None, Query(alias="from")] = None,
+    date_to: Annotated[str | None, Query(alias="to")] = None,
+    filter: Annotated[list[str], Query()] = [],
+):
+    """from, to and repeated filter=column:value. Column names may contain ':'."""
+    names = sorted((c["name"] for c in dataset.columns), key=len, reverse=True)
+    filters = []
+    for item in filter:
+        name = next((n for n in names if item.startswith(n + ":")), None)
+        if name is None:
+            raise BadData(f"Μη έγκυρο φίλτρο: {item}")
+        filters.append((name, item[len(name) + 1:]))
+    return {"date_from": date_from, "date_to": date_to, "filters": filters}
+
+
+ScopeQuery = Annotated[dict, Depends(scope_from_query)]
+api = APIRouter(prefix="/api")
+
+
+# --- account -------------------------------------------------------------
+
+def _session(request, user):
+    token = security.create_token(user["id"], request.app.state.settings.jwt_secret)
+    return {"access_token": token, "user": {k: user[k] for k in ("id", "name", "email")}}
+
+
+@api.post("/auth/register", status_code=201)
+def register(body: Register, request: Request, db: Db):
+    user = db.create_user(body.name, body.email.strip(), security.hash_password(body.password))
+    return _session(request, user)
+
+
+@api.post("/auth/login")
+def login(body: Login, request: Request, db: Db):
+    user = db.get_user_by_email(body.email.replace("\x00", ""))
+    if not security.verify_password(body.password, user and user["password_hash"]):
+        raise HTTPException(401, "Λάθος email ή κωδικός")
+    return _session(request, user)
+
+
+@api.get("/auth/me")
+def me(user: User):
+    return user
+
+
+@api.patch("/auth/me")
+def update_me(body: Profile, user: User, db: Db):
+    return db.update_user(user["id"], name=body.name)
+
+
+@api.post("/auth/password", status_code=204)
+def change_password(body: PasswordChange, user: User, db: Db):
+    stored = db.get_user_by_email(user["email"])
+    if not security.verify_password(body.current_password, stored and stored["password_hash"]):
+        raise BadData("Ο τρέχων κωδικός δεν είναι σωστός")
+    db.update_user(user["id"], password_hash=security.hash_password(body.new_password))
+
+
+@api.get("/overview")
+def overview(user: User, db: Db):
+    return db.overview(user["id"])
+
+
+# --- datasets ------------------------------------------------------------
+
+@api.get("/datasets")
+def list_datasets(user: User, db: Db):
+    return db.list_datasets(user["id"])
+
+
+@api.post("/datasets", status_code=201)
+def upload_dataset(file: UploadFile, user: User, db: Db):
+    filename = Path((file.filename or "").replace("\\", "/")).name.replace("\x00", "")
+    stem, _, extension = filename.rpartition(".")
+    if extension.lower() not in ("csv", "xlsx"):
+        raise HTTPException(415, "Υποστηρίζονται μόνο αρχεία CSV και XLSX")
+    content = file.file.read(MAX_UPLOAD + 1)
+    if len(content) > MAX_UPLOAD:
+        raise HTTPException(413, "Το αρχείο ξεπερνά τα 20 MB")
+    file_type, columns, frame, percent = ingest.read_file(filename, content)
+    dataset = db.create_dataset(
+        user["id"], stem.strip()[:200] or "Χωρίς όνομα", columns, rows_from_frame(frame, columns),
+        ingest.suggest_config(columns, frame, percent), file_type=file_type)
+    db.log_activity(user["id"], "upload", dataset["id"], dataset["name"])
+    return dataset
+
+
+@api.get("/datasets/{dataset_id}")
+def get_dataset(dataset: Dataset):
+    return dataset.info
+
+
+@api.patch("/datasets/{dataset_id}")
+def update_dataset(body: DatasetUpdate, dataset: Dataset):
+    config = body.config.model_dump() if body.config else None
+    return dataset.db.update_dataset(dataset.user_id, dataset.id, name=body.name, config=config)
+
+
+@api.delete("/datasets/{dataset_id}", status_code=204)
+def delete_dataset(dataset: Dataset):
+    dataset.db.delete_dataset(dataset.user_id, dataset.id)
+    dataset.db.log_activity(dataset.user_id, "delete", None, dataset.info["name"])
+
+
+@api.get("/datasets/{dataset_id}/rows")
+def rows(dataset: Dataset, scope: ScopeQuery, page: Annotated[int, Query(ge=1, le=10**9)] = 1,
+         page_size: Annotated[int, Query(ge=1, le=500)] = 50):
+    return dataset.db.get_rows(dataset.user_id, dataset.id, page=page, page_size=page_size, **scope)
+
+
+@api.get("/datasets/{dataset_id}/columns/{name:path}/values")
+def column_values(dataset: Dataset, name: str):
+    return dataset.db.column_values(dataset.user_id, dataset.id, name)
+
+
+@api.get("/datasets/{dataset_id}/summary")
+def summary(dataset: Dataset):
+    result = stats.summary(dataset.frame(), dataset.columns)
+    dataset.db.log_activity(dataset.user_id, "analysis", dataset.id, dataset.info["name"])
+    return result
+
+
+@api.get("/datasets/{dataset_id}/correlations")
+def correlations(dataset: Dataset, scope: ScopeQuery):
+    return stats.correlations(dataset.frame(**scope), dataset.columns)
+
+
+@api.get("/datasets/{dataset_id}/kpis")
+def kpis(dataset: Dataset, scope: ScopeQuery):
+    return dataset.db.compute_kpis(dataset.user_id, dataset.id, **scope)
+
+
+@api.get("/datasets/{dataset_id}/chart")
+def chart(dataset: Dataset, scope: ScopeQuery, x: str, y: str | None = None,
+          agg: Literal["sum", "avg", "count"] = "sum", interval: Literal["day", "month"] = "day",
+          group_by: str | None = None):
+    return dataset.db.chart_data(dataset.user_id, dataset.id, x, y=y, agg=agg, interval=interval,
+                                 group_by=group_by, **scope)
+
+
+@api.get("/datasets/{dataset_id}/scatter")
+def scatter(dataset: Dataset, scope: ScopeQuery, x: str, y: str,
+            limit: Annotated[int, Query(ge=1, le=10_000)] = 1000):
+    return stats.scatter(dataset.frame(**scope), dataset.columns, x, y, limit)
+
+
+@api.get("/datasets/{dataset_id}/histogram")
+def histogram(dataset: Dataset, scope: ScopeQuery, column: str,
+              bins: Annotated[int, Query(ge=1, le=200)] = 20):
+    return stats.histogram(dataset.frame(**scope), dataset.columns, column, bins)
+
+
+@api.get("/datasets/{dataset_id}/export")
+def export(dataset: Dataset, scope: ScopeQuery, format: Literal["csv", "xlsx"] = "csv"):
+    data = dataset.db.iter_rows(dataset.user_id, dataset.id, **scope)
+    filename = quote(f"{dataset.info['name']}.{format}", safe="")
+    headers = {"Content-Disposition": f"attachment; filename=\"export.{format}\"; filename*=UTF-8''{filename}"}
+    if format == "xlsx":
+        return Response(ingest.write_xlsx(dataset.columns, data), media_type=MEDIA_TYPES[format], headers=headers)
+    names = [c["name"] for c in dataset.columns]
+    return StreamingResponse(ingest.write_csv(names, data), media_type=MEDIA_TYPES[format], headers=headers)
+
+
+# --- cleaning ------------------------------------------------------------
+
+@api.post("/datasets/{dataset_id}/clean", status_code=201)
+def clean_dataset(body: CleanRequest, dataset: Dataset):
+    frame = dataset.frame()
+    before = stats.shape(frame)
+    cleaned, columns, config = cleaning.clean(frame, dataset.columns, dataset.info["config"], body.steps)
+    after = stats.shape(cleaned)
+    steps = [step.model_dump(exclude_none=True) for step in body.steps]
+    result = dataset.db.create_dataset(
+        dataset.user_id, body.name or f"{dataset.info['name'][:180]} (καθαρισμένο)", columns,
+        rows_from_frame(cleaned, columns), config, file_type=dataset.info["file_type"],
+        parent_id=dataset.id, cleaning={"steps": steps, "before": before, "after": after})
+    dataset.db.log_activity(dataset.user_id, "clean", result["id"], result["name"])
+    return {"dataset": result, "before": before, "after": after}
+
+
+@api.get("/datasets/{dataset_id}/cleaning-history")
+def cleaning_history(dataset: Dataset):
+    return dataset.db.cleaning_history(dataset.user_id, dataset.id)
+
+
+# --- machine learning ----------------------------------------------------
+
+@api.get("/datasets/{dataset_id}/ml/forecast")
+def ml_forecast(dataset: Dataset, scope: ScopeQuery, y: str | None = None,
+                agg: Literal["sum", "avg", "count"] = "sum", interval: Literal["day", "month"] = "month",
+                periods: int | None = None):
+    date_column = dataset.info["config"]["date_column"]
+    if not date_column:
+        raise BadData("Η πρόβλεψη χρειάζεται στήλη ημερομηνίας στις ρυθμίσεις του dataset")
+    data = dataset.db.chart_data(dataset.user_id, dataset.id, date_column, y=y, agg=agg,
+                                 interval=interval, **scope)
+    first = last = None
+    if interval == "month" and data["labels"]:  # to spot half-finished months
+        days = dataset.db.chart_data(dataset.user_id, dataset.id, date_column, agg="count",
+                                     interval="day", **scope)["labels"]
+        first, last = days[0], days[-1]
+    return ml.forecast(data, interval, agg, periods, first, last)
+
+
+@api.get("/datasets/{dataset_id}/ml/anomalies")
+def ml_anomalies(dataset: Dataset, scope: ScopeQuery, column: str,
+                 limit: Annotated[int, Query(ge=1, le=500)] = 50):
+    return ml.anomalies(dataset.frame(**scope), dataset.columns, column, limit)
+
+
+@api.get("/datasets/{dataset_id}/ml/segments")
+def ml_segments(dataset: Dataset, scope: ScopeQuery,
+                columns: Annotated[list[str], Query(min_length=1, max_length=20)],
+                k: Annotated[int | None, Query(ge=2, le=10)] = None):
+    return ml.segments(dataset.frame(**scope), dataset.columns, columns, k)
+
+
+# --- AI ------------------------------------------------------------------
+
+def _ai_context(dataset, body):
+    scope = body.options()
+    frame = dataset.frame(**scope)
+    if frame.empty:
+        raise BadData("Δεν υπάρχουν δεδομένα για αυτά τα φίλτρα")
+    kpis = dataset.db.compute_kpis(dataset.user_id, dataset.id, **scope)
+    return build_context(dataset.info["name"], frame, dataset.columns,
+                         dataset.info["config"]["date_column"], kpis)
+
+
+def assistant(request: Request, user: User):
+    if not request.app.state.ai.enabled:
+        raise AIError(503, "Το AI δεν έχει ρυθμιστεί: λείπει το κλειδί στο .env")
+    return request.app.state.ai
+
+
+Ai = Annotated[Assistant, Depends(assistant)]
+
+
+@api.get("/ai/status")
+def ai_status(request: Request, user: User):
+    return {"enabled": request.app.state.ai.enabled}
+
+
+@api.post("/datasets/{dataset_id}/ai/insights")
+def ai_insights(body: Scope, dataset: Dataset, ai: Ai):
+    return ai.insights(_ai_context(dataset, body))
+
+
+@api.post("/datasets/{dataset_id}/ai/ask")
+def ai_ask(body: Question, dataset: Dataset, ai: Ai):
+    return ai.ask(_ai_context(dataset, body), body.question)
+
+
+@api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+def unknown_endpoint(path: str):
+    raise HTTPException(404, "Δεν υπάρχει αυτό το endpoint")
+
+
+# --- application ---------------------------------------------------------
+
+class Frontend(StaticFiles):
+    """Serves index.html for the addresses that React Router handles."""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as error:
+            if error.status_code != 404 or Path(path).suffix:
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def _validation_message(error: RequestValidationError):
+    first = error.errors()[0]
+    field = ".".join(str(p) for p in first["loc"] if p not in ("body", "query", "path"))
+    messages = {
+        "missing": "λείπει", "string_too_short": "είναι πολύ μικρό", "string_too_long": "είναι πολύ μεγάλο",
+        "string_pattern_mismatch": "δεν έχει σωστή μορφή", "json_invalid": "δεν είναι έγκυρο JSON",
+    }
+    if field == "password" or field == "new_password":
+        messages["string_too_short"] = "χρειάζεται τουλάχιστον 8 χαρακτήρες"
+    return f"Μη έγκυρο αίτημα: {field or 'σώμα'} {messages.get(first['type'], 'δεν έχει έγκυρη τιμή')}"
+
+
+def _responder(status, message=None):
+    def handler(request, error):
+        if status >= 500:
+            log.error("%s: %s", type(error).__name__, error)
+        return JSONResponse({"detail": message or str(error)}, status)
+    return handler
+
+
+def create_app(settings=None, ai=None):
+    settings = settings or load_settings()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.db = Database(settings.dsn)
+        try:
+            app.state.db.migrate()
+            yield
+        finally:
+            app.state.db.close()
+
+    app = FastAPI(title="InsightFlow API", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.ai = ai or create_assistant(settings)
+    app.add_exception_handler(NotFound, _responder(404))
+    app.add_exception_handler(Conflict, _responder(409))
+    app.add_exception_handler(InvalidQuery, _responder(422))
+    app.add_exception_handler(BadData, _responder(422))
+    app.add_exception_handler(OperationalError, _responder(503, "Η βάση δεδομένων δεν απαντά"))
+    app.add_exception_handler(AIError, lambda request, error: JSONResponse({"detail": str(error)}, error.status))
+    app.add_exception_handler(RequestValidationError,
+                              lambda request, error: JSONResponse({"detail": _validation_message(error)}, 422))
+    app.include_router(api)
+    if settings.frontend_dir:
+        app.mount("/", Frontend(directory=settings.frontend_dir, html=True))
+    return app
