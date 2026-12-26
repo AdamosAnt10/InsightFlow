@@ -79,4 +79,4 @@ docker compose up --build -d
 
 ## Τι απομένει
 
-Αποθηκευμένα reports σε PDF και deployment.
+Το deployment.

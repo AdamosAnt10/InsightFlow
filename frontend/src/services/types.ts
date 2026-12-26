@@ -72,3 +72,5 @@ export interface CleanHistoryItem { dataset_id: Dataset['id']; name: string; ste
 
 export interface Scatter { points: [number, number][]; total: number }
 export interface Histogram { bins: { from: number; to: number; count: number }[] }
+export interface NewReport { title: string; insights: boolean }
+export interface ReportItem { id: number | string; title: string; dataset_id: Dataset['id'] | null; dataset_name: string; created_at: string }

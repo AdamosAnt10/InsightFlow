@@ -1,7 +1,7 @@
 import { ApiError } from './error';
 import type {
   Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Forecast, ForecastQuery,
-  CleanHistoryItem, CleanResult, CleanStep, Correlations, Histogram, Insights, Kpi, Overview, RowsPage, Scatter, Scope,
+  CleanHistoryItem, CleanResult, CleanStep, Correlations, Histogram, Insights, Kpi, NewReport, Overview, ReportItem, RowsPage, Scatter, Scope,
   Segments, Session, Summary, User,
 } from './types';
 
@@ -149,4 +149,10 @@ export const api = {
     json<Insights>('POST', `${ds(id)}/ai/insights`, { json: scopeBody(scope), signal }),
   ask: (id: Id, scope: Scope, question: string, signal?: AbortSignal) =>
     json<{ answer: string }>('POST', `${ds(id)}/ai/ask`, { json: { question, ...scopeBody(scope) }, signal }),
+
+  reports: (signal?: AbortSignal) => json<ReportItem[]>('GET', '/reports', { signal }),
+  createReport: (id: Id, scope: Scope, report: NewReport) =>
+    json<ReportItem>('POST', `${ds(id)}/reports`, { json: { ...report, ...scopeBody(scope) } }),
+  reportPdf: async (id: ReportItem['id']) => (await send('GET', `/reports/${encodeURIComponent(id)}/pdf`)).blob(),
+  deleteReport: async (id: ReportItem['id']) => { await send('DELETE', `/reports/${encodeURIComponent(id)}`); },
 };

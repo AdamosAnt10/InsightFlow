@@ -2,7 +2,7 @@
  * Ψεύτικο backend μέσα στον browser, μόνο για `npm run dev:mock`.
  * Οι αριθμοί είναι φτιαγμένοι και οι λειτουργίες ML/AI απλές προσομοιώσεις.
  */
-import type { Activity, Agg, Cell, ChartData, CleanHistoryItem, CleanStep, CleanTotals, Column, Dataset, DatasetConfig, Row } from './types';
+import type { Activity, Agg, Cell, ChartData, CleanHistoryItem, CleanStep, CleanTotals, Column, Dataset, DatasetConfig, ReportItem, Row } from './types';
 
 class Fail extends Error { constructor(public status: number, detail: string) { super(detail); } }
 
@@ -45,6 +45,7 @@ const log = (kind: Activity['kind'], d: Dataset) => {
   activity.unshift({ id: activity.length + 1, kind, dataset_id: kind === 'delete' ? null : d.id, dataset_name: d.name, created_at: new Date().toISOString() });
 };
 const history: CleanHistoryItem[] = [];
+let reports: ReportItem[] = [];
 const user = { id: 1, name: 'Demo χρήστης', email: 'demo@example.com' };
 
 function totals(rows: Row[], columns: Column[]): CleanTotals {
@@ -170,6 +171,12 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
     if (!/\.csv$/i.test(file.name)) throw new Fail(415, 'Η demo έκδοση δέχεται μόνο CSV.');
     return add(file.name, parseCsv(await file.text()));
   }
+  if (path === '/reports') return reports;
+  if (path.startsWith('/reports/')) {
+    if (method !== 'DELETE') throw new Fail(415, 'Η demo έκδοση δεν φτιάχνει PDF.');
+    reports = reports.filter((r) => String(r.id) !== path.split('/')[2]);
+    return null;
+  }
   const parts = path.split('/').slice(2).map(decodeURIComponent);
   const entry = table.get(parts[0]);
   if (!entry) throw new Fail(404, 'Το dataset δεν βρέθηκε.');
@@ -215,6 +222,11 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
   const rows = select(entry.rows, meta, from, to, filters);
 
   switch (action) {
+    case 'reports': {
+      const report = { id: Date.now(), title: String(b.title), dataset_id: meta.id, dataset_name: meta.name, created_at: new Date().toISOString() };
+      reports = [report, ...reports]; log('report', meta);
+      return report;
+    }
     case 'rows': {
       const size = Number(p.get('page_size')); const at = (Number(p.get('page')) - 1) * size;
       return { items: rows.slice(at, at + size), total: rows.length };

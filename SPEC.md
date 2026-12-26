@@ -76,7 +76,7 @@ endpoints (π.χ. `/analytics/{id}/kpis`, `/datasets/upload`), ισχύουν τ
 
 ## Νέα endpoints, φάση Β
 - ML και AI: όπως στο v1.1. Το AI παίρνει μόνο συγκεντρωτικά στοιχεία, ποτέ ολόκληρο το dataset.
-- `POST /datasets/{id}/reports` `{title, from?, to?, filters?}` -> 201 report
+- `POST /datasets/{id}/reports` `{title, from?, to?, filters?, insights?}` -> 201 report (`insights: true` προσθέτει σύνοψη από AI)
 - `GET /reports` -> `[{id, title, dataset_id|null, dataset_name, created_at}]`
 - `GET /reports/{id}` -> το ίδιο συν `content:{kpis, charts, insights}` (στιγμιότυπο)
 - `GET /reports/{id}/pdf` -> αρχείο PDF με σωστά ελληνικά

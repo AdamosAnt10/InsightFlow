@@ -14,7 +14,7 @@ from psycopg import OperationalError
 from pydantic import AfterValidator, BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import cleaning, ingest, ml, security, stats
+from . import cleaning, ingest, ml, report, security, stats
 from .ai import Assistant, build_context, create_assistant
 from .config import add_database_package, load_settings
 from .convert import frame_from_rows, rows_from_frame
@@ -98,6 +98,11 @@ class Scope(BaseModel):
     def options(self):
         return {"date_from": self.date_from, "date_to": self.date_to,
                 "filters": [(f.column, f.value) for f in self.filters]}
+
+
+class NewReport(Scope):
+    title: Name
+    insights: bool = False
 
 
 class Question(Scope):
@@ -390,6 +395,41 @@ def ai_insights(body: Scope, dataset: Dataset, ai: Ai):
 @api.post("/datasets/{dataset_id}/ai/ask")
 def ai_ask(body: Question, dataset: Dataset, ai: Ai):
     return ai.ask(_ai_context(dataset, body), body.question)
+
+
+# --- reports -------------------------------------------------------------
+
+@api.post("/datasets/{dataset_id}/reports", status_code=201)
+def create_report(body: NewReport, dataset: Dataset, request: Request, user: User):
+    content = report.snapshot(dataset, body.options())
+    if body.insights:
+        content["insights"] = assistant(request, user).insights(_ai_context(dataset, body))
+    created = dataset.db.create_report(dataset.user_id, dataset.id, body.title, content)
+    dataset.db.log_activity(dataset.user_id, "report", dataset.id, dataset.info["name"])
+    return created
+
+
+@api.get("/reports")
+def list_reports(user: User, db: Db):
+    return db.list_reports(user["id"])
+
+
+@api.get("/reports/{report_id}")
+def get_report(report_id: int, user: User, db: Db):
+    return db.get_report(user["id"], report_id)
+
+
+@api.get("/reports/{report_id}/pdf")
+def report_pdf(report_id: int, user: User, db: Db):
+    saved = db.get_report(user["id"], report_id)
+    filename = quote(f"{saved['title']}.pdf", safe="")
+    return Response(report.to_pdf(saved), media_type="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename=\"report.pdf\"; filename*=UTF-8''{filename}"})
+
+
+@api.delete("/reports/{report_id}", status_code=204)
+def delete_report(report_id: int, user: User, db: Db):
+    db.delete_report(user["id"], report_id)
 
 
 @api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

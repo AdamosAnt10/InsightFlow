@@ -19,7 +19,8 @@ The interface is in Greek. The screenshots use generated demo data.
 - **Analytics** with configurable KPIs, filters, line, bar, pie, scatter and histogram charts, and correlations.
 - **Machine learning**: forecasts with an error range, unusual values and segments.
 - **AI assistant** that writes a summary and answers questions about the data, with Claude or Gemini.
-- **Export** to CSV and Excel, and a print view for PDF.
+- **Reports** that keep the KPIs, charts and an optional AI summary as they were, with PDF download.
+- **Export** to CSV and Excel.
 - **Accounts**, where each user only sees their own data. Responsive layout and dark theme.
 
 | Analytics | Forecasts |
@@ -78,7 +79,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-98 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+108 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell
@@ -98,4 +99,4 @@ Dockerfile, compose.yaml  Docker
 
 ## Next steps
 
-Saved PDF reports and a hosted demo.
+A hosted demo.

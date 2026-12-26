@@ -1,27 +1,34 @@
 import { useState } from 'react';
-import { api } from '../services/client';
 import { ChartPanel } from '../components/ChartPanel';
+import { IconTile } from '../components/Icon';
 import { KpiCards } from '../components/KpiCards';
-import { Notice, PageHead } from '../components/ui';
-import { errorText, formatLabel } from '../lib/format';
+import { RequireDataset } from '../components/RequireDataset';
+import { Loadable, Notice, PageHead } from '../components/ui';
+import { saveFile } from '../lib/download';
+import { errorText, formatDateTime, formatLabel } from '../lib/format';
+import { useQuery } from '../lib/useQuery';
 import { useDataset } from '../lib/workspace';
+import { api } from '../services/client';
+import type { ReportItem } from '../services/types';
 
-export function Reports() {
+type Message = { kind: 'ok' | 'error'; text: string } | null;
+
+function NewReport({ onSaved }: { onSaved: () => void }) {
   const { dataset, scope } = useDataset();
+  const [title, setTitle] = useState('');
+  const [withAi, setWithAi] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message>(null);
+  const ai = useQuery((s) => api.aiStatus(s), []);
 
-  const download = async (format: 'csv' | 'xlsx') => {
-    setBusy(format); setError(null);
-    try {
-      const url = URL.createObjectURL(await api.exportFile(dataset.id, scope, format));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${dataset.name.replace(/\.(csv|xlsx)$/i, '').replace(/[\\/:*?"<>|]/g, '_')}.${format}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+  const run = async (name: string, fn: () => Promise<Message>) => {
+    setBusy(name); setMessage(null);
+    try { setMessage(await fn()); } catch (e) { setMessage({ kind: 'error', text: errorText(e) }); } finally { setBusy(null); }
   };
+  const exportRows = (format: 'csv' | 'xlsx') => run(format, async () => {
+    saveFile(await api.exportFile(dataset.id, scope, format), dataset.name.replace(/\.(csv|xlsx)$/i, ''), format);
+    return null;
+  });
 
   const applied = [
     scope.from && `από ${formatLabel(scope.from)}`, scope.to && `έως ${formatLabel(scope.to)}`,
@@ -32,15 +39,87 @@ export function Reports() {
   return (
     <>
       <PageHead icon="file" tone="orange" title="Reports">{dataset.name} · {applied ? `Φίλτρα: ${applied}` : 'Όλα τα δεδομένα'}</PageHead>
+      <section className="card print:hidden">
+        <h2>Νέο report</h2>
+        <form className="filter-row" onSubmit={(e) => {
+          e.preventDefault();
+          const name = title.trim();
+          if (name) void run('save', async () => {
+            await api.createReport(dataset.id, scope, { title: name, insights: withAi });
+            setTitle(''); onSaved();
+            return { kind: 'ok', text: `Το report «${name}» αποθηκεύτηκε. Θα το βρεις στη λίστα πιο κάτω.` };
+          });
+        }}>
+          <div className="field flex-1 basis-60"><label htmlFor="report-title">Τίτλος</label><input id="report-title" required maxLength={200} placeholder="π.χ. Πωλήσεις Νοεμβρίου" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <button className="btn btn-primary" disabled={!!busy}>{busy === 'save' ? (withAi ? 'Γράφεται η σύνοψη…' : 'Αποθηκεύεται…') : 'Αποθήκευση report'}</button>
+        </form>
+        {ai.data?.enabled && <div className="checks"><label><input type="checkbox" checked={withAi} disabled={!!busy} onChange={(e) => setWithAi(e.target.checked)} />Με σύνοψη από AI (μπορεί να πάρει έως ένα λεπτό)</label></div>}
+        <p className="hint">Κρατά τα KPI και τα γραφήματα όπως είναι τώρα, με τα φίλτρα που έχεις βάλει. Δεν αλλάζει αν αλλάξουν αργότερα τα δεδομένα.</p>
+        {message && <Notice kind={message.kind}>{message.text}</Notice>}
+      </section>
       <div className="actions print:hidden">
-        <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => download('xlsx')}>{busy === 'xlsx' ? 'Ετοιμάζεται…' : 'Λήψη Excel'}</button>
-        <button type="button" className="btn" disabled={!!busy} onClick={() => download('csv')}>{busy === 'csv' ? 'Ετοιμάζεται…' : 'Λήψη CSV'}</button>
-        <button type="button" className="btn" onClick={() => window.print()}>Εκτύπωση ή PDF</button>
+        <button type="button" className="btn" disabled={!!busy} onClick={() => exportRows('xlsx')}>{busy === 'xlsx' ? 'Ετοιμάζεται…' : 'Λήψη Excel'}</button>
+        <button type="button" className="btn" disabled={!!busy} onClick={() => exportRows('csv')}>{busy === 'csv' ? 'Ετοιμάζεται…' : 'Λήψη CSV'}</button>
+        <button type="button" className="btn" onClick={() => window.print()}>Εκτύπωση σελίδας</button>
       </div>
-      <p className="hint print:hidden">Τα αρχεία περιέχουν τις γραμμές που ταιριάζουν με τα φίλτρα. Η εκτύπωση περιέχει τα KPI και το γράφημα.</p>
-      {error && <Notice kind="error">{error}</Notice>}
+      <p className="hint print:hidden">Τα Excel και CSV περιέχουν τις γραμμές που ταιριάζουν με τα φίλτρα.</p>
       <KpiCards dataset={dataset} scope={scope} />
       {x && <ChartPanel dataset={dataset} scope={scope} initialX={x} />}
+    </>
+  );
+}
+
+function SavedReports({ query }: { query: ReturnType<typeof useQuery<ReportItem[]>> }) {
+  const [busy, setBusy] = useState<{ id: ReportItem['id']; what: 'pdf' | 'delete' } | null>(null);
+  const [deleting, setDeleting] = useState<ReportItem['id'] | null>(null);
+  const [message, setMessage] = useState<Message>(null);
+
+  const run = async (id: ReportItem['id'], what: 'pdf' | 'delete', fn: () => Promise<Message>) => {
+    setBusy({ id, what }); setMessage(null);
+    try { setMessage(await fn()); } catch (e) { setMessage({ kind: 'error', text: errorText(e) }); } finally { setBusy(null); }
+  };
+
+  return (
+    <section className="card print:hidden">
+      <h2>Αποθηκευμένα reports</h2>
+      {message && <Notice kind={message.kind}>{message.text}</Notice>}
+      <Loadable query={query} height={80}>
+        {(reports) => (reports.length ? (
+          <ul className="flex flex-col divide-y divide-edge">
+            {reports.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 flex-1 basis-56 items-center gap-3.5"><IconTile name="file" tone="orange" small /><div className="flex min-w-0 flex-col break-words">
+                  <strong>{r.title}</strong>
+                  <span className="text-[.88rem] text-muted">{r.dataset_name} · {formatDateTime(r.created_at)}</span>
+                </div></div>
+                {deleting === r.id ? (
+                  <div className="actions" role="alert">
+                    <span>Οριστική διαγραφή;</span>
+                    <button type="button" className="btn btn-danger btn-small" disabled={!!busy} onClick={() => run(r.id, 'delete', async () => { await api.deleteReport(r.id); setDeleting(null); query.reload(); return { kind: 'ok', text: `Το report «${r.title}» διαγράφηκε.` }; })}>Ναι, διαγραφή</button>
+                    <button type="button" className="btn btn-small" onClick={() => setDeleting(null)}>Άκυρο</button>
+                  </div>
+                ) : (
+                  <div className="actions">
+                    <button type="button" className="btn btn-primary btn-small" aria-label={`Λήψη PDF: ${r.title}`} disabled={!!busy} onClick={() => run(r.id, 'pdf', async () => { saveFile(await api.reportPdf(r.id), r.title, 'pdf'); return null; })}>{busy?.id === r.id && busy.what === 'pdf' ? 'Ετοιμάζεται…' : 'Λήψη PDF'}</button>
+                    <button type="button" className="btn btn-small" aria-label={`Διαγραφή: ${r.title}`} onClick={() => setDeleting(r.id)}>Διαγραφή</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="empty">Δεν έχεις αποθηκεύσει ακόμα κάποιο report.</p>)}
+      </Loadable>
+    </section>
+  );
+}
+
+/** Τα αποθηκευμένα μένουν διαθέσιμα και χωρίς dataset, γιατί δεν χάνονται όταν αυτό διαγραφεί. */
+export function Reports() {
+  const saved = useQuery((s) => api.reports(s), []);
+  return (
+    <>
+      <RequireDataset filters><NewReport onSaved={saved.reload} /></RequireDataset>
+      <SavedReports query={saved} />
     </>
   );
 }
