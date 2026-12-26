@@ -1,80 +1,101 @@
 # InsightFlow – Business Intelligence Platform
 
-Ανεβάζεις CSV ή Excel και παίρνεις στατιστικά, καθαρισμό δεδομένων, KPI, γραφήματα, προβλέψεις και
-προαιρετικά AI.
+A full-stack web app that turns a CSV or Excel file into statistics, KPIs, interactive charts, forecasts and
+AI-written insights.
 
-| Μέρος | Τεχνολογίες | Φάκελος |
-|---|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, Recharts | `frontend/` |
-| Backend | Python, FastAPI, Pandas, NumPy, Scikit-learn, Claude ή Gemini API | `backend/app/` |
-| Βάση | PostgreSQL, SQL με psycopg | `backend/insightflow_db/`, `database/setup.sql` |
+[Ελληνικά](README.el.md)
 
-## Με Docker (ο πιο εύκολος τρόπος)
+![Dashboard with key figures, sales trend, sales by city, recent datasets and the AI card](docs/images/overview.png)
 
-Χρειάζεται μόνο το [Docker Desktop](https://www.docker.com/products/docker-desktop/), ανοιχτό. Μέσα από τον φάκελο
-του project:
+The interface is in Greek. The screenshots use generated demo data.
 
-```powershell
+## Features
+
+- **Upload** CSV and Excel files up to 20 MB. Column types, delimiters, Greek encodings and number formats are detected
+  automatically.
+- **Data Explorer** with statistics per column, missing values, duplicate rows and a preview.
+- **Data cleaning** in steps: remove duplicates, fill or drop missing values, rename, change type, filter. Every run
+  creates a new version with its history, and the original stays untouched.
+- **Analytics** with configurable KPIs, filters, line, bar, pie, scatter and histogram charts, and correlations.
+- **Machine learning**: forecasts with an error range, unusual values and segments.
+- **AI assistant** that writes a summary and answers questions about the data, with Claude or Gemini.
+- **Export** to CSV and Excel, and a print view for PDF.
+- **Accounts**, where each user only sees their own data. Responsive layout and dark theme.
+
+| Analytics | Forecasts |
+|---|---|
+| ![Filters, KPIs and charts](docs/images/analytics.png) | ![Monthly revenue forecast with its range](docs/images/ml.png) |
+| **Data Explorer** | **AI assistant** |
+| ![Statistics per column and a preview of the rows](docs/images/explorer.png) | ![A question about profit, answered by the AI](docs/images/ai.png) |
+
+<img src="docs/images/mobile.png" width="260" alt="The dashboard on a phone">
+
+## Tech stack
+
+| Part | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Recharts |
+| Backend | Python, FastAPI, Pandas, NumPy, scikit-learn |
+| Database | PostgreSQL, plain SQL with psycopg |
+| AI | Claude API or Gemini API |
+| Tooling | Docker, pytest |
+
+```mermaid
+flowchart LR
+  Browser["React app"] -->|"REST, JWT"| API["FastAPI"]
+  API --> ML["Pandas, scikit-learn"]
+  API -->|SQL| DB[("PostgreSQL")]
+  API -->|"aggregates only"| AI["Claude or Gemini"]
+```
+
+## Run it with Docker
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). From the project folder:
+
+```bash
 docker compose up --build -d
 ```
 
-Άνοιξε το http://localhost:8000 και φτιάξε λογαριασμό. Η πρώτη φορά αργεί μερικά λεπτά.
+Open http://localhost:8000 and create an account. The first build takes a few minutes.
 
-| Ενέργεια | Εντολή |
-|---|---|
-| Σταμάτημα (τα δεδομένα μένουν) | `docker compose down` |
-| Μηνύματα της εφαρμογής | `docker compose logs app` |
-| Διαγραφή **και όλων των δεδομένων** | `docker compose down -v` |
+- Stop it with `docker compose down`. The data stays. `docker compose down -v` also deletes all data.
+- For the AI assistant or a different port, copy `.env.example` to `.env`, fill it in and run the first command again.
+  Without a key, everything except the AI works.
 
-Για τον AI βοηθό ή για άλλη θύρα, αντέγραψε το `.env.example` σε `.env`, συμπλήρωσέ το και ξανατρέξε την πρώτη
-εντολή. Το Docker έχει δική του βάση, ξεχωριστή από την εγκατάσταση χωρίς Docker.
+API documentation: http://localhost:8000/docs
 
-## Εκκίνηση χωρίς Docker
+To run it without Docker, see the [Greek guide](README.el.md).
 
-Διπλό κλικ στο `start.bat` και μετά άνοιξε το http://localhost:8000.
-Η εφαρμογή δουλεύει όσο μένει ανοιχτό το παράθυρο. Με Ctrl+C σταματά. Τα δεδομένα μένουν στη βάση.
+## Design decisions
 
-Τεκμηρίωση API: http://localhost:8000/docs
+- **The AI never receives rows.** It gets totals, statistics and column names. Values of text columns with more than
+  50 distinct values, such as names or emails, are left out.
+- **Each dataset is a typed PostgreSQL table**, so filters and aggregations run in the database.
+- **Honest forecasts.** Half-finished months are left out of training, and the reported error comes from recent periods
+  that the model did not see.
+- **Security.** Passwords are hashed with Argon2, SQL values are always parameters, another user's dataset answers 404
+  like a missing one, and CSV exports are protected against formula injection.
 
-## Πρώτη εγκατάσταση χωρίς Docker
+## Tests
 
-Χρειάζονται Python 3.11+, Node.js και PostgreSQL. Κάθε εντολή τρέχει από τον φάκελο `InsightFlow`.
+98 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+[setup without Docker](README.el.md):
 
-1. Δημιουργία της βάσης, μία φορά. Ζητά τον κωδικό του `postgres` και μετά έναν νέο κωδικό για την εφαρμογή:
+```powershell
+.venv\Scripts\python -m pytest
+```
 
-   ```powershell
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d template1 -f database\setup.sql
-   ```
+## Project structure
 
-2. Πακέτα του backend:
+```
+frontend/                 React app
+backend/app/              FastAPI: endpoints, file import, cleaning, ML, AI
+backend/insightflow_db/   All SQL and the migrations
+backend/tests/            Tests
+database/                 Setup without Docker
+Dockerfile, compose.yaml  Docker
+```
 
-   ```powershell
-   python -m venv backend\.venv; backend\.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
-   ```
+## Next steps
 
-3. Ρυθμίσεις. Μετά άνοιξε το `backend\.env` και γράψε τον νέο κωδικό στο `DATABASE_PASSWORD`:
-
-   ```powershell
-   backend\.venv\Scripts\python backend\create_env.py
-   ```
-
-4. Build του frontend:
-
-   ```powershell
-   npm --prefix frontend ci; npm --prefix frontend run build
-   ```
-
-Το `backend\.env` έχει κωδικούς: μην το στείλεις πουθενά και μην το βάλεις στο Git.
-
-## Ανάπτυξη
-
-- Μετά από αλλαγή στο frontend: `npm --prefix frontend run build`. Για άμεση ανανέωση ενώ γράφεις,
-  άφησε ανοιχτό το `start.bat` και τρέξε `npm --prefix frontend run dev`.
-- Tests (σε προσωρινή PostgreSQL, δεν αγγίζουν τα δεδομένα σου), μέσα από το `backend`:
-  `.venv\Scripts\python -m pytest`
-
-Προδιαγραφές και API: [SPEC.md](SPEC.md). Λεπτομέρειες: [backend](backend/README.md), [frontend](frontend/README.md).
-
-## Τι απομένει
-
-Αποθηκευμένα reports σε PDF και deployment.
+Saved PDF reports and a hosted demo.

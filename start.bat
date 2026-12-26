@@ -2,17 +2,17 @@
 rem Starts InsightFlow. Keep this window open while you use the app; Ctrl+C stops it.
 cd /d "%~dp0backend"
 if not exist .venv\Scripts\python.exe (
-  echo Missing backend\.venv. See README.md, "First installation".
+  echo Missing backend\.venv. See README.el.md.
   pause
   exit /b 1
 )
 if not exist .env (
-  echo Missing backend\.env. See README.md, "First installation".
+  echo Missing backend\.env. See README.el.md.
   pause
   exit /b 1
 )
 if not exist ..\frontend\dist\index.html (
-  echo Missing frontend\dist. See README.md, "First installation".
+  echo Missing frontend\dist. See README.el.md.
   pause
   exit /b 1
 )
