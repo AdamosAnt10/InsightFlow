@@ -161,6 +161,7 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
   if (path === '/auth/login' || path === '/auth/register') return { access_token: 'mock', user };
   if (path === '/auth/me') return { ...Object.assign(user, method === 'PATCH' ? { name: b.name } : {}) };
   if (path === '/auth/password') return null;
+  if (path === '/config') return { demo: false, max_upload_mb: 20 };
   if (path === '/overview') {
     return { total_datasets: table.size, total_rows: [...table.values()].reduce((a, t) => a + t.meta.rows, 0), total_analyses: activity.filter((a) => a.kind === 'analysis').length, recent_activity: activity.slice(0, 10) };
   }

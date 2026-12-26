@@ -2,7 +2,6 @@
 import json
 import logging
 
-import anthropic
 import httpx2
 from pydantic import BaseModel, ValidationError
 
@@ -85,8 +84,10 @@ def _prompt(context, task):
 class Assistant:
     def __init__(self, api_key, model, client=None):
         self.model = model
-        self.client = client or (anthropic.Anthropic(api_key=api_key, timeout=120, max_retries=1)
-                                 if api_key else None)
+        if not client and api_key:
+            import anthropic  # slow to load, so only when there is a key
+            client = anthropic.Anthropic(api_key=api_key, timeout=120, max_retries=1)
+        self.client = client
 
     @property
     def enabled(self):
@@ -103,6 +104,7 @@ class Assistant:
     def _ask(self, context, task, output):
         if not self.enabled:
             raise AIError(503, "Το AI δεν έχει ρυθμιστεί: λείπει το κλειδί στο .env")
+        import anthropic
         try:
             response = self.client.beta.messages.parse(
                 model=self.model,

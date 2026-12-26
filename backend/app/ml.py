@@ -1,14 +1,11 @@
-"""Forecast, anomalies and segments with scikit-learn."""
+"""Forecast, anomalies and segments with scikit-learn.
+
+scikit-learn is imported on first use: it takes most of the start-up time on a small server.
+"""
 import math
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
-from sklearn.ensemble import IsolationForest
-from sklearn.linear_model import Ridge
-from sklearn.metrics import silhouette_score
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 from .convert import rows_from_frame, scalar
 from .errors import BadData
@@ -38,6 +35,10 @@ def _features(index, interval, history):
 
 def _fit_predict(values, index, interval):
     """Trains on the known part of values, predicts for the whole index."""
+    from sklearn.linear_model import Ridge
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
     known = ~np.isnan(values)
     features = _features(index, interval, int(known.sum()))
     model = make_pipeline(StandardScaler(), Ridge(alpha=1.0))
@@ -112,6 +113,8 @@ def forecast(chart, interval, agg, periods, first_day=None, last_day=None):
 
 def anomalies(frame, columns, name, limit):
     """Values far outside the usual range, ranked by an isolation forest."""
+    from sklearn.ensemble import IsolationForest
+
     values = pick(frame, columns, name, "number").dropna()
     if len(values) < 20:
         raise BadData("Χρειάζονται τουλάχιστον 20 τιμές για εντοπισμό ανωμαλιών")
@@ -138,6 +141,10 @@ def anomalies(frame, columns, name, limit):
 
 
 def segments(frame, columns, names, k=None):
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import silhouette_score
+    from sklearn.preprocessing import StandardScaler
+
     names = list(dict.fromkeys(names))
     for name in names:
         pick(frame, columns, name, "number")

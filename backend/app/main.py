@@ -19,12 +19,13 @@ from .ai import Assistant, build_context, create_assistant
 from .config import add_database_package, load_settings
 from .convert import frame_from_rows, rows_from_frame
 from .errors import AIError, BadData
+from .limits import HOUR, Limits, client_ip, heavy
 
 add_database_package()
 from insightflow_db import Conflict, Database, InvalidQuery, NotFound  # noqa: E402
 
 log = logging.getLogger("insightflow")
-MAX_UPLOAD = 20 * 1024 * 1024
+MB = 1024 * 1024
 MEDIA_TYPES = {"csv": "text/csv; charset=utf-8",
                "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
 
@@ -160,7 +161,14 @@ def scope_from_query(
 
 
 ScopeQuery = Annotated[dict, Depends(scope_from_query)]
+Heavy = Depends(heavy, scope="function")  # free again before the reply is sent
 api = APIRouter(prefix="/api")
+
+
+@api.get("/config")
+def public_config(request: Request):
+    settings = request.app.state.settings
+    return {"demo": settings.public_demo, "max_upload_mb": settings.max_upload_mb}
 
 
 # --- account -------------------------------------------------------------
@@ -170,14 +178,17 @@ def _session(request, user):
     return {"access_token": token, "user": {k: user[k] for k in ("id", "name", "email")}}
 
 
-@api.post("/auth/register", status_code=201)
+@api.post("/auth/register", status_code=201, dependencies=[Heavy])
 def register(body: Register, request: Request, db: Db):
+    request.app.state.limits.hit(("register", client_ip(request), 5, HOUR), ("register", "all", 60, 24 * HOUR))
     user = db.create_user(body.name, body.email.strip(), security.hash_password(body.password))
     return _session(request, user)
 
 
-@api.post("/auth/login")
+@api.post("/auth/login", dependencies=[Heavy])
 def login(body: Login, request: Request, db: Db):
+    request.app.state.limits.hit(("login", client_ip(request), 30, HOUR / 4),
+                                 ("login", body.email.strip().lower(), 20, HOUR / 4))
     user = db.get_user_by_email(body.email.replace("\x00", ""))
     if not security.verify_password(body.password, user and user["password_hash"]):
         raise HTTPException(401, "Λάθος email ή κωδικός")
@@ -194,8 +205,9 @@ def update_me(body: Profile, user: User, db: Db):
     return db.update_user(user["id"], name=body.name)
 
 
-@api.post("/auth/password", status_code=204)
-def change_password(body: PasswordChange, user: User, db: Db):
+@api.post("/auth/password", status_code=204, dependencies=[Heavy])
+def change_password(body: PasswordChange, request: Request, user: User, db: Db):
+    request.app.state.limits.hit(("password", user["id"], 10, HOUR))
     stored = db.get_user_by_email(user["email"])
     if not security.verify_password(body.current_password, stored and stored["password_hash"]):
         raise BadData("Ο τρέχων κωδικός δεν είναι σωστός")
@@ -214,15 +226,18 @@ def list_datasets(user: User, db: Db):
     return db.list_datasets(user["id"])
 
 
-@api.post("/datasets", status_code=201)
-def upload_dataset(file: UploadFile, user: User, db: Db):
+@api.post("/datasets", status_code=201, dependencies=[Heavy])
+def upload_dataset(file: UploadFile, request: Request, user: User, db: Db):
+    limits, max_mb = request.app.state.limits, request.app.state.settings.max_upload_mb
+    limits.hit(("write", user["id"], 60, HOUR))
+    limits.room(db, user["id"])
     filename = Path((file.filename or "").replace("\\", "/")).name.replace("\x00", "")
     stem, _, extension = filename.rpartition(".")
     if extension.lower() not in ("csv", "xlsx"):
         raise HTTPException(415, "Υποστηρίζονται μόνο αρχεία CSV και XLSX")
-    content = file.file.read(MAX_UPLOAD + 1)
-    if len(content) > MAX_UPLOAD:
-        raise HTTPException(413, "Το αρχείο ξεπερνά τα 20 MB")
+    content = file.file.read(max_mb * MB + 1)
+    if len(content) > max_mb * MB:
+        raise HTTPException(413, f"Το αρχείο ξεπερνά τα {max_mb} MB")
     file_type, columns, frame, percent = ingest.read_file(filename, content)
     dataset = db.create_dataset(
         user["id"], stem.strip()[:200] or "Χωρίς όνομα", columns, rows_from_frame(frame, columns),
@@ -259,14 +274,14 @@ def column_values(dataset: Dataset, name: str):
     return dataset.db.column_values(dataset.user_id, dataset.id, name)
 
 
-@api.get("/datasets/{dataset_id}/summary")
+@api.get("/datasets/{dataset_id}/summary", dependencies=[Heavy])
 def summary(dataset: Dataset):
     result = stats.summary(dataset.frame(), dataset.columns)
     dataset.db.log_activity(dataset.user_id, "analysis", dataset.id, dataset.info["name"])
     return result
 
 
-@api.get("/datasets/{dataset_id}/correlations")
+@api.get("/datasets/{dataset_id}/correlations", dependencies=[Heavy])
 def correlations(dataset: Dataset, scope: ScopeQuery):
     return stats.correlations(dataset.frame(**scope), dataset.columns)
 
@@ -284,19 +299,19 @@ def chart(dataset: Dataset, scope: ScopeQuery, x: str, y: str | None = None,
                                  group_by=group_by, **scope)
 
 
-@api.get("/datasets/{dataset_id}/scatter")
+@api.get("/datasets/{dataset_id}/scatter", dependencies=[Heavy])
 def scatter(dataset: Dataset, scope: ScopeQuery, x: str, y: str,
             limit: Annotated[int, Query(ge=1, le=10_000)] = 1000):
     return stats.scatter(dataset.frame(**scope), dataset.columns, x, y, limit)
 
 
-@api.get("/datasets/{dataset_id}/histogram")
+@api.get("/datasets/{dataset_id}/histogram", dependencies=[Heavy])
 def histogram(dataset: Dataset, scope: ScopeQuery, column: str,
               bins: Annotated[int, Query(ge=1, le=200)] = 20):
     return stats.histogram(dataset.frame(**scope), dataset.columns, column, bins)
 
 
-@api.get("/datasets/{dataset_id}/export")
+@api.get("/datasets/{dataset_id}/export", dependencies=[Heavy])
 def export(dataset: Dataset, scope: ScopeQuery, format: Literal["csv", "xlsx"] = "csv"):
     data = dataset.db.iter_rows(dataset.user_id, dataset.id, **scope)
     filename = quote(f"{dataset.info['name']}.{format}", safe="")
@@ -309,8 +324,10 @@ def export(dataset: Dataset, scope: ScopeQuery, format: Literal["csv", "xlsx"] =
 
 # --- cleaning ------------------------------------------------------------
 
-@api.post("/datasets/{dataset_id}/clean", status_code=201)
-def clean_dataset(body: CleanRequest, dataset: Dataset):
+@api.post("/datasets/{dataset_id}/clean", status_code=201, dependencies=[Heavy])
+def clean_dataset(body: CleanRequest, request: Request, dataset: Dataset):
+    request.app.state.limits.hit(("write", dataset.user_id, 60, HOUR))
+    request.app.state.limits.room(dataset.db, dataset.user_id)
     frame = dataset.frame()
     before = stats.shape(frame)
     cleaned, columns, config = cleaning.clean(frame, dataset.columns, dataset.info["config"], body.steps)
@@ -331,7 +348,7 @@ def cleaning_history(dataset: Dataset):
 
 # --- machine learning ----------------------------------------------------
 
-@api.get("/datasets/{dataset_id}/ml/forecast")
+@api.get("/datasets/{dataset_id}/ml/forecast", dependencies=[Heavy])
 def ml_forecast(dataset: Dataset, scope: ScopeQuery, y: str | None = None,
                 agg: Literal["sum", "avg", "count"] = "sum", interval: Literal["day", "month"] = "month",
                 periods: int | None = None):
@@ -348,13 +365,13 @@ def ml_forecast(dataset: Dataset, scope: ScopeQuery, y: str | None = None,
     return ml.forecast(data, interval, agg, periods, first, last)
 
 
-@api.get("/datasets/{dataset_id}/ml/anomalies")
+@api.get("/datasets/{dataset_id}/ml/anomalies", dependencies=[Heavy])
 def ml_anomalies(dataset: Dataset, scope: ScopeQuery, column: str,
                  limit: Annotated[int, Query(ge=1, le=500)] = 50):
     return ml.anomalies(dataset.frame(**scope), dataset.columns, column, limit)
 
 
-@api.get("/datasets/{dataset_id}/ml/segments")
+@api.get("/datasets/{dataset_id}/ml/segments", dependencies=[Heavy])
 def ml_segments(dataset: Dataset, scope: ScopeQuery,
                 columns: Annotated[list[str], Query(min_length=1, max_length=20)],
                 k: Annotated[int | None, Query(ge=2, le=10)] = None):
@@ -399,8 +416,10 @@ def ai_ask(body: Question, dataset: Dataset, ai: Ai):
 
 # --- reports -------------------------------------------------------------
 
-@api.post("/datasets/{dataset_id}/reports", status_code=201)
+@api.post("/datasets/{dataset_id}/reports", status_code=201, dependencies=[Heavy])
 def create_report(body: NewReport, dataset: Dataset, request: Request, user: User):
+    request.app.state.limits.hit(("write", dataset.user_id, 60, HOUR))
+    request.app.state.limits.report_room(dataset.db, dataset.user_id)
     content = report.snapshot(dataset, body.options())
     if body.insights:
         content["insights"] = assistant(request, user).insights(_ai_context(dataset, body))
@@ -419,7 +438,7 @@ def get_report(report_id: int, user: User, db: Db):
     return db.get_report(user["id"], report_id)
 
 
-@api.get("/reports/{report_id}/pdf")
+@api.get("/reports/{report_id}/pdf", dependencies=[Heavy])
 def report_pdf(report_id: int, user: User, db: Db):
     saved = db.get_report(user["id"], report_id)
     filename = quote(f"{saved['title']}.pdf", safe="")
@@ -486,6 +505,16 @@ def create_app(settings=None, ai=None):
     app = FastAPI(title="InsightFlow API", lifespan=lifespan)
     app.state.settings = settings
     app.state.ai = ai or create_assistant(settings)
+    app.state.limits = Limits(settings.public_demo)
+
+    @app.middleware("http")
+    async def refuse_large_bodies(request, call_next):
+        """Stops before the body is stored on disk."""
+        length = request.headers.get("content-length", "0")
+        if length.isdigit() and int(length) > (settings.max_upload_mb + 1) * MB:
+            return JSONResponse({"detail": f"Το αρχείο ξεπερνά τα {settings.max_upload_mb} MB"}, 413)
+        return await call_next(request)
+
     app.add_exception_handler(NotFound, _responder(404))
     app.add_exception_handler(Conflict, _responder(409))
     app.add_exception_handler(InvalidQuery, _responder(422))

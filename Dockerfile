@@ -20,5 +20,5 @@ RUN useradd --system insightflow && mkdir /data && chown insightflow /data
 USER insightflow
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s \
-  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=4)"]
+  CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\") or 8000}/', timeout=4)"]
 CMD ["python", "docker_start.py"]

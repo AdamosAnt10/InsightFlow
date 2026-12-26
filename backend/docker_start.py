@@ -10,4 +10,4 @@ if not os.environ.get("JWT_SECRET"):
         target.write_text(secrets.token_hex(32))
     os.environ["JWT_SECRET"] = target.read_text()
 os.execvp("python", ["python", "-m", "uvicorn", "app.main:create_app", "--factory",
-                     "--host", "0.0.0.0", "--port", "8000"])
+                     "--host", "0.0.0.0", "--port", os.environ.get("PORT") or "8000"])

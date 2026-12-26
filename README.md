@@ -65,6 +65,10 @@ Open http://localhost:8000 and create an account. The first build takes a few mi
 
 API documentation: http://localhost:8000/docs
 
+`render.yaml` deploys a public demo on the free plans of Render and Neon. In that mode the app limits sign-ups, logins,
+file size and storage, runs heavy work one request at a time to fit in 512 MB, and keeps the AI off.
+See the [Greek guide](docs/deploy.el.md).
+
 To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Design decisions
@@ -79,7 +83,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-108 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+114 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell
@@ -96,7 +100,3 @@ backend/tests/            Tests
 database/                 Setup without Docker
 Dockerfile, compose.yaml  Docker
 ```
-
-## Next steps
-
-A hosted demo.

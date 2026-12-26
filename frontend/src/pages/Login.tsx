@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, IS_MOCK } from '../services/client';
 import { useAuth } from '../lib/auth';
 import { errorText } from '../lib/format';
+import { useQuery } from '../lib/useQuery';
 import { Logo, Robot, Wave } from '../components/Art';
 import { Icon, type IconName } from '../components/Icon';
 import { Notice } from '../components/ui';
@@ -12,6 +13,7 @@ const FEATURES: [IconName, string][] = [
 
 export function Login() {
   const { signIn, notice } = useAuth();
+  const config = useQuery((s) => api.config(s), []).data;
   const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function Login() {
         <form className="card w-full max-w-[420px] p-7" onSubmit={submit}>
           <h1>{isNew ? 'Δημιουργία λογαριασμού' : 'Σύνδεση'}</h1>
           {IS_MOCK && <Notice>Demo έκδοση με ψεύτικα δεδομένα. Οποιοδήποτε email και κωδικός λειτουργούν, μη βάλεις πραγματικό κωδικό.</Notice>}
+          {config?.demo && <Notice>Δημόσιο demo. Μπορείς να βάλεις ένα φανταστικό email. Μη χρησιμοποιήσεις κωδικό που έχεις αλλού.</Notice>}
           {error ? <Notice kind="error">{error}</Notice> : notice && <Notice>{notice}</Notice>}
           {isNew && <div className="field"><label htmlFor="name">Όνομα</label><input id="name" name="name" autoComplete="name" required /></div>}
           <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>

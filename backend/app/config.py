@@ -17,6 +17,8 @@ class Settings:
     frontend_dir: str | None = None
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.6-flash"
+    public_demo: bool = False
+    max_upload_mb: int = 20
 
 
 def load_settings():
@@ -37,6 +39,8 @@ def load_settings():
         frontend_dir=env.get("FRONTEND_DIR") or None,
         gemini_api_key=env.get("GEMINI_API_KEY") or None,
         gemini_model=env.get("GEMINI_MODEL") or "gemini-3.6-flash",
+        public_demo=env.get("PUBLIC_DEMO") == "1",
+        max_upload_mb=int(env.get("MAX_UPLOAD_MB") or 20),
     )
 
 

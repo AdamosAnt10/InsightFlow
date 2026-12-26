@@ -189,16 +189,23 @@ class Database:
     def __init__(self, dsn, max_connections=10):
         self._pool = ConnectionPool(
             dsn, min_size=1, max_size=max_connections, open=False,
+            # A hosted database drops idle connections when it goes to sleep.
+            check=ConnectionPool.check_connection,
             kwargs={"row_factory": dict_row},
         )
         try:
-            self._pool.open(wait=True, timeout=10)
+            self._pool.open(wait=True, timeout=30)
         except BaseException:
             self._pool.close()
             raise
 
     def close(self):
         self._pool.close()
+
+    def size(self):
+        """Bytes on disk for the whole database."""
+        with self._connection() as conn:
+            return conn.execute("SELECT pg_database_size(current_database()) AS size").fetchone()["size"]
 
     @contextmanager
     def _connection(self):

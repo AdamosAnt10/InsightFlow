@@ -97,6 +97,7 @@ export const api = {
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { json: { email, password } }),
   register: (name: string, email: string, password: string) =>
     json<Session>('POST', '/auth/register', { json: { name, email, password } }),
+  config: (signal?: AbortSignal) => json<{ demo: boolean; max_upload_mb: number }>('GET', '/config', { signal }),
   me: (signal?: AbortSignal) => json<User>('GET', '/auth/me', { signal }),
   updateMe: (name: string) => json<User>('PATCH', '/auth/me', { json: { name } }),
   changePassword: async (current_password: string, new_password: string) => {

@@ -79,4 +79,4 @@ docker compose up --build -d
 
 ## Τι απομένει
 
-Το deployment.
+Το ανέβασμα online: [οδηγίες για Render και Neon](docs/deploy.el.md).
