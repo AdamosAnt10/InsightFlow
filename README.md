@@ -3,7 +3,10 @@
 A full-stack web app that turns a CSV or Excel file into statistics, KPIs, interactive charts, forecasts and
 AI-written insights.
 
-[Ελληνικά](README.el.md)
+**[Live demo](https://insightflow-16vq.onrender.com)** · [Ελληνικά](README.el.md)
+
+The demo runs on free hosting: after a quiet period the first page takes about a minute to load. You can sign up with a
+made-up email. The AI assistant is off there.
 
 ![Dashboard with key figures, sales trend, sales by city, recent datasets and the AI card](docs/images/overview.png)
 

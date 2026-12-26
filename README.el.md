@@ -1,6 +1,9 @@
 # InsightFlow – Business Intelligence Platform
 
-[English](README.md)
+**[Demo online](https://insightflow-16vq.onrender.com)** · [English](README.md)
+
+Το demo είναι σε δωρεάν υπηρεσία: αν δεν έχει μπει κανείς για λίγο, το πρώτο άνοιγμα αργεί περίπου ένα λεπτό.
+Το AI είναι κλειστό εκεί.
 
 Ανεβάζεις CSV ή Excel και παίρνεις στατιστικά, καθαρισμό δεδομένων, KPI, γραφήματα, προβλέψεις και
 προαιρετικά AI.
@@ -77,6 +80,6 @@ docker compose up --build -d
 
 Προδιαγραφές και API: [SPEC.md](SPEC.md). Λεπτομέρειες: [backend](backend/README.md), [frontend](frontend/README.md).
 
-## Τι απομένει
+## Ανέβασμα online
 
-Το ανέβασμα online: [οδηγίες για Render και Neon](docs/deploy.el.md).
+[Οδηγίες για Render και Neon](docs/deploy.el.md).
