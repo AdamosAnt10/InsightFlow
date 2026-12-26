@@ -9,14 +9,34 @@
 | Backend | Python, FastAPI, Pandas, NumPy, Scikit-learn, Claude ή Gemini API | `backend/app/` |
 | Βάση | PostgreSQL, SQL με psycopg | `backend/insightflow_db/`, `database/setup.sql` |
 
-## Εκκίνηση
+## Με Docker (ο πιο εύκολος τρόπος)
+
+Χρειάζεται μόνο το [Docker Desktop](https://www.docker.com/products/docker-desktop/), ανοιχτό. Μέσα από τον φάκελο
+του project:
+
+```powershell
+docker compose up --build -d
+```
+
+Άνοιξε το http://localhost:8000 και φτιάξε λογαριασμό. Η πρώτη φορά αργεί μερικά λεπτά.
+
+| Ενέργεια | Εντολή |
+|---|---|
+| Σταμάτημα (τα δεδομένα μένουν) | `docker compose down` |
+| Μηνύματα της εφαρμογής | `docker compose logs app` |
+| Διαγραφή **και όλων των δεδομένων** | `docker compose down -v` |
+
+Για τον AI βοηθό ή για άλλη θύρα, αντέγραψε το `.env.example` σε `.env`, συμπλήρωσέ το και ξανατρέξε την πρώτη
+εντολή. Το Docker έχει δική του βάση, ξεχωριστή από την εγκατάσταση χωρίς Docker.
+
+## Εκκίνηση χωρίς Docker
 
 Διπλό κλικ στο `start.bat` και μετά άνοιξε το http://localhost:8000.
 Η εφαρμογή δουλεύει όσο μένει ανοιχτό το παράθυρο. Με Ctrl+C σταματά. Τα δεδομένα μένουν στη βάση.
 
 Τεκμηρίωση API: http://localhost:8000/docs
 
-## Πρώτη εγκατάσταση
+## Πρώτη εγκατάσταση χωρίς Docker
 
 Χρειάζονται Python 3.11+, Node.js και PostgreSQL. Κάθε εντολή τρέχει από τον φάκελο `InsightFlow`.
 
@@ -57,4 +77,4 @@
 
 ## Τι απομένει
 
-Αποθηκευμένα reports σε PDF, Docker και deployment.
+Αποθηκευμένα reports σε PDF και deployment.

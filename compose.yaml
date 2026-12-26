@@ -1,0 +1,40 @@
+# docker compose up --build -d   ->   http://localhost:8000
+# Optional settings go in a .env file next to this one, see .env.example.
+name: insightflow
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: insightflow
+      POSTGRES_DB: insightflow
+      # The database has no published port: only the app container can reach it.
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-insightflow}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "insightflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://insightflow@db:5432/insightflow
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-insightflow}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    volumes:
+      - secrets:/data
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+
+volumes:
+  database:
+  secrets:
