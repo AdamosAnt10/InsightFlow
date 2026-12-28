@@ -23,7 +23,12 @@ ID_NAME = re.compile(r"(^|[\s_-])(id|code|zip|year|αα|α/α|τκ)([\s_-]|$)|κ
 # Text a spreadsheet could run. "+30 210 1234567" and "-5" are harmless and stay as they are.
 FORMULA = re.compile(r"[=@\t\r\n]|[+-](?![\d\s().-]*\Z)")
 MONEY_NAME = re.compile(r"price|revenue|sales|cost|amount|income|profit|έσοδ|εσοδ|κόστ|κοστ|ποσό($|\s)|"
-                        r"ποσο($|\s)|τιμή|τιμη|αξία|αξια|κέρδ|κερδ|τζίρ|τζιρ|πωλήσ|πωλησ", re.I)
+                        r"ποσο($|\s)|τιμή|τιμη|αξία|αξια|κέρδ|κερδ|τζίρ|τζιρ|πωλήσ|πωλησ|"
+                        r"salary|wage|μισθ", re.I)
+# Adding these up says nothing: the sum of ages or of prices per item. Their average does.
+AVERAGE_NAME = re.compile(r"(^|[\s_-])(age|price|unit|rate|rating|score|salary|wage|size|height|temperature|rooms|sqm|m2|m²|"
+                          r"τμ|τ\.μ\.?)([\s_.-]|$)|ηλικ|τιμή|τιμη|μισθ|βαθμ|θερμοκρ|εμβαδ|τετραγων|δωμάτ|δωματ|ύψος|υψος", re.I)
+TOTAL_NAME = re.compile(r"total|sum|σύνολ|συνολ", re.I)
 
 
 def _decode(content):
@@ -129,10 +134,10 @@ def read_file(filename, content):
 
 
 def suggest_config(columns, frame, percent=()):
-    """First date column, the row count, and up to three number columns."""
+    """First date column, the row count, and up to three number columns, money first."""
     dates = [c["name"] for c in columns if c["type"] == "date"]
     kpis = [{"column": None, "agg": "count", "label": automatic_label(None, "count"), "format": "number"}]
-    for column in columns:
+    for column in sorted(columns, key=lambda c: not MONEY_NAME.search(c["name"])):  # amounts of money first
         name = column["name"]
         if column["type"] != "number" or ID_NAME.search(name) or len(kpis) == 4:
             continue
@@ -143,7 +148,8 @@ def suggest_config(columns, frame, percent=()):
             kpis.append({"column": name, "agg": "avg", "label": automatic_label(name, "avg"), "format": "percent"})
         else:
             fmt = "currency" if MONEY_NAME.search(name) else "number"
-            kpis.append({"column": name, "agg": "sum", "label": automatic_label(name, "sum"), "format": fmt})
+            agg = "avg" if AVERAGE_NAME.search(name) and not TOTAL_NAME.search(name) else "sum"
+            kpis.append({"column": name, "agg": agg, "label": automatic_label(name, agg), "format": fmt})
     return {"date_column": dates[0] if dates else None, "kpis": kpis}
 
 

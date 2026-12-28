@@ -54,12 +54,12 @@ function SideContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       {dataset && <div className="px-1"><Select label={t('Active dataset', 'Ενεργό dataset')} value={String(dataset.id)} onChange={selectDataset} options={datasets.map((d) => ({ value: String(d.id), label: d.name }))} /></div>}
       <div className="mt-auto flex flex-col gap-4">
-        <div className="flex flex-col items-center gap-2 rounded-2xl bg-white/7 p-4 text-center [@media(max-height:940px)]:hidden">
-          <Icon name={dataset ? 'bot' : 'upload'} className="size-7 text-[#ffc94d]" />
-          <b className="font-semibold text-white">{dataset ? t('Ask your data', 'Ρώτησε τα δεδομένα σου') : t('Start with a file', 'Ξεκίνα με ένα αρχείο')}</b>
-          <p className="text-[.85rem] text-nav-muted">{dataset ? t('The AI assistant answers questions about the dataset.', 'Ο AI βοηθός απαντά σε ερωτήσεις για το dataset.') : t('Upload a CSV or Excel file to see charts.', 'Ανέβασε CSV ή Excel για να δεις γραφήματα.')}</p>
-          <Link to={dataset ? '/ai' : '/upload'} onClick={onNavigate} className="mt-1 w-full rounded-lg bg-linear-to-r from-[#5b3fd6] to-[#2563eb] py-2 font-medium text-white hover:brightness-110">{dataset ? t('Open AI assistant', 'Άνοιγμα AI βοηθού') : t('Upload file', 'Ανέβασμα αρχείου')}</Link>
-        </div>
+        {!dataset && <div className="flex flex-col items-center gap-2 rounded-2xl bg-white/7 p-4 text-center [@media(max-height:940px)]:hidden">
+          <Icon name="upload" className="size-7 text-[#ffc94d]" />
+          <b className="font-semibold text-white">{t('Start with a file', 'Ξεκίνα με ένα αρχείο')}</b>
+          <p className="text-[.85rem] text-nav-muted">{t('Upload a CSV or Excel file to see charts.', 'Ανέβασε CSV ή Excel για να δεις γραφήματα.')}</p>
+          <Link to="/upload" onClick={onNavigate} className="mt-1 w-full rounded-lg bg-linear-to-r from-[#5b3fd6] to-[#2563eb] py-2 font-medium text-white hover:brightness-110">{t('Upload file', 'Ανέβασμα αρχείου')}</Link>
+        </div>}
         <Popover label={`${t('User menu', 'Μενού χρήστη')} ${name}`} panelClass="inset-x-0 bottom-full mb-2" buttonClass="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-white/8"
           button={<><Avatar name={name} /><span className="flex min-w-0 flex-1 flex-col leading-snug"><span className="truncate text-white">{name}</span><span className="truncate text-[.8rem] text-nav-muted">{user?.email}</span></span><Icon name="chevron" className="size-4 text-nav-muted" /></>}>
           {(close) => <UserMenu close={() => { close(); onNavigate?.(); }} />}

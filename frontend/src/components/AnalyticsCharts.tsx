@@ -6,7 +6,7 @@ import { api } from '../services/client';
 import type { ChartData, Dataset, Scope, ValueFormat } from '../services/types';
 import { axis, ChartFrame, margin, Tip } from './Charts';
 import { t } from '../lib/i18n';
-import { asOptions, Loadable, Select } from './ui';
+import { asOptions, EditableHead, Loadable, Select } from './ui';
 
 const SLICES = 5;
 
@@ -63,11 +63,10 @@ export function ScatterPanel({ dataset, scope }: Props) {
   const q = useQuery(async (s) => ({ data: await api.scatter(dataset.id, scope, x, y, s), x, y }), [dataset.id, scope, x, y]);
   return (
     <section className="card">
-      <h2>{t('Relationship between two columns', 'Σχέση δύο στηλών')}</h2>
-      <div className="filter-row">
+      <EditableHead title={t('Relationship between two columns', 'Σχέση δύο στηλών')}>
         <Select label={t('Horizontal', 'Οριζόντια')} value={x} onChange={setX} options={asOptions(numbers)} />
         <Select label={t('Vertical', 'Κάθετα')} value={y} onChange={setY} options={asOptions(numbers)} />
-      </div>
+      </EditableHead>
       <Loadable query={q} height={300}>
         {({ data, x: xn, y: yn }) => (data.points.length ? (
           <ChartFrame
@@ -103,11 +102,10 @@ export function HistogramPanel({ dataset, scope }: Props) {
   const range = (b: { from: number; to: number }) => `${formatNumber(b.from)} ${t('to', 'έως')} ${formatNumber(b.to)}`;
   return (
     <section className="card">
-      <h2>{t('Distribution of values', 'Κατανομή τιμών')}</h2>
-      <div className="filter-row">
+      <EditableHead title={t('Distribution of values', 'Κατανομή τιμών')}>
         <Select label={t('Column', 'Στήλη')} value={column} onChange={setColumn} options={asOptions(numbers)} />
         <Select label={t('Intervals', 'Διαστήματα')} value={bins} onChange={setBins} options={asOptions(['10', '20', '30', '50'])} />
-      </div>
+      </EditableHead>
       <Loadable query={q} height={300}>
         {({ data, column: c }) => (data.bins.length ? (
           <ChartFrame

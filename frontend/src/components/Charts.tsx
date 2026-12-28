@@ -144,11 +144,20 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
   );
 }
 
-export function ForecastChart({ data, monthly }: { data: Forecast; monthly: boolean }) {
-  const points = data.labels.map((label, i) => {
+/** Σημεία για το γράφημα πρόβλεψης. line και shade ξεκινούν από την τελευταία πραγματική τιμή, ώστε οι δύο γραμμές να ενώνονται. */
+export function forecastPoints(data: Pick<Forecast, 'labels' | 'actual' | 'predicted' | 'lower' | 'upper'>) {
+  const first = data.predicted.findIndex((v) => v != null);
+  return data.labels.map((label, i) => {
     const lo = data.lower[i] ?? null; const hi = data.upper[i] ?? null;
-    return { label, actual: data.actual[i] ?? null, predicted: data.predicted[i] ?? null, band: lo !== null && hi !== null ? [lo, hi] : null };
+    const actual = data.actual[i] ?? null; const predicted = data.predicted[i] ?? null;
+    const band = lo !== null && hi !== null ? [lo, hi] : null;
+    const joint = i === first - 1 && actual !== null;
+    return { label, actual, predicted, band, line: joint ? actual : predicted, shade: joint ? [actual, actual] : band };
   });
+}
+
+export function ForecastChart({ data, monthly }: { data: Forecast; monthly: boolean }) {
+  const points = forecastPoints(data);
   const items = [{ name: t('Actual values', 'Πραγματικές τιμές'), color: 'var(--s1)' }, { name: t('Forecast (range shaded)', 'Πρόβλεψη (με σκίαση το εύρος)'), color: 'var(--s2)' }];
   return (
     <ChartFrame
@@ -170,9 +179,9 @@ export function ForecastChart({ data, monthly }: { data: Forecast; monthly: bool
               if (p.band) entries.push({ name: t('Range', 'Εύρος'), color: 'var(--s2)', value: `${formatNumber(p.band[0])} ${t('to', 'έως')} ${formatNumber(p.band[1])}` });
               return <Tip title={formatLabel(String(label), monthly)} entries={entries} />;
             }} />
-            <Area dataKey="band" fill="var(--s2)" fillOpacity={0.15} stroke="none" activeDot={false} isAnimationActive={false} />
+            <Area dataKey="shade" fill="var(--s2)" fillOpacity={0.15} stroke="none" activeDot={false} isAnimationActive={false} />
             <Line dataKey="actual" stroke="var(--s1)" strokeWidth={2} dot={false} isAnimationActive={false} />
-            <Line dataKey="predicted" stroke="var(--s2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            <Line dataKey="line" stroke="var(--s2)" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       }

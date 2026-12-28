@@ -6,9 +6,9 @@ AI-written insights.
 **[Live demo](https://insightflow-16vq.onrender.com)** · [Ελληνικά](README.el.md)
 
 The demo runs on free hosting: after a quiet period the first page takes about a minute to load. You can sign up with a
-made-up email and load ready-made sales data with one click. The AI assistant is off there.
+made-up email and load ready-made sales, staff or stock data with one click. The AI assistant is off there.
 
-![Dashboard with key figures, sales trend, sales by city, recent datasets and the AI card](docs/images/overview.png)
+![Home page with key figures, revenue with its forecast, revenue by city, recent datasets and the AI card](docs/images/overview.png)
 
 The interface is in English, with Greek one click away. The screenshots use generated demo data.
 
@@ -16,6 +16,8 @@ The interface is in English, with Greek one click away. The screenshots use gene
 
 - **Upload** CSV and Excel files up to 20 MB. Column types, delimiters, Greek encodings and number formats are detected
   automatically.
+- **Home page that adapts to the file**: suggested cards and charts you can change, comparison with the previous month and
+  a forecast when there are dates, comparisons by category when there are not.
 - **Data Explorer** with statistics per column, missing values, duplicate rows and a preview.
 - **Data cleaning** in steps: remove duplicates, fill or drop missing values, rename, change type, filter. Every run
   creates a new version with its history, and the original stays untouched.
@@ -92,7 +94,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-142 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+154 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell

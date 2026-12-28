@@ -1,50 +1,76 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AiCard } from '../components/AiCard';
 import { Wave } from '../components/Art';
-import { ShareCard, TrendCard } from '../components/HomeCharts';
+import { HistogramPanel } from '../components/AnalyticsCharts';
+import { HomeCards, HomeEditor } from '../components/HomeCards';
+import { BreakdownCard, TrendCard } from '../components/HomeCharts';
 import { Icon, IconTile } from '../components/Icon';
 import { EmptyState } from '../components/Shell';
-import { Stats } from '../components/Stats';
-import { Loadable, Notice } from '../components/ui';
+import { EditButton, Notice } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { formatAgo, formatNumber } from '../lib/format';
+import { formatAgo, formatLabel, formatNumber } from '../lib/format';
 import { useQuery } from '../lib/useQuery';
-import { useWorkspace } from '../lib/workspace';
-import { api } from '../services/client';
+import { homeMonths, mainMeasure } from '../lib/home';
+import { EMPTY_SCOPE, useWorkspace } from '../lib/workspace';
+import type { Dataset } from '../services/types';
 import { t } from '../lib/i18n';
+
+/** Το περιεχόμενο που προσαρμόζεται στο αρχείο: με συνεχόμενους μήνες δείχνει τον τελευταίο, αλλιώς όλα τα δεδομένα. */
+function DatasetOverview({ dataset }: { dataset: Dataset }) {
+  const date = dataset.config.date_column;
+  const q = useQuery((s) => homeMonths(dataset, s), [dataset.id, date], !!date);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const months = q.data?.months ?? [];
+  const month = chosen ?? (q.data?.regular ? months[0] : '');
+  const hasCategory = dataset.columns.some((c) => c.type === 'category');
+  const hasNumber = dataset.columns.some((c) => c.type === 'number');
+  // Χωρίς αριθμητικό KPI το κύριο νούμερο είναι ήδη το πλήθος γραμμών, οπότε η δεύτερη κάρτα θέλει άλλη κατηγορία.
+  const counts = mainMeasure(dataset).agg === 'count';
+  const pair = hasCategory && (!counts || dataset.columns.filter((c) => c.type === 'category').length > 1);
+  if (date && q.data === null && !q.error) return <div className="loading" role="status">{t('Loading…', 'Φόρτωση…')}</div>;
+  return (
+    <>
+      <section className="flex flex-wrap items-center justify-between gap-3" aria-label={t('Dataset shown', 'Dataset που φαίνεται')}>
+        <div className="min-w-0"><h2 className="text-[1.25rem]/snug break-words">{dataset.name}</h2><p className="hint">{t(`${formatNumber(dataset.rows)} rows in total`, `${formatNumber(dataset.rows)} γραμμές συνολικά`)}</p></div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {months.length > 0 && (
+            <select aria-label={t('Period of the cards', 'Περίοδος των καρτών')} value={month} onChange={(e) => setChosen(e.target.value)}>
+              <option value="">{t('All data', 'Όλα τα δεδομένα')}</option>{months.slice(0, 36).map((m) => <option key={m} value={m}>{formatLabel(m, true)}</option>)}
+            </select>
+          )}
+          <EditButton open={editing} controls="home-editor" onClick={() => setEditing(!editing)} />
+        </div>
+      </section>
+      {editing && <HomeEditor dataset={dataset} close={() => setEditing(false)} />}
+      <HomeCards dataset={dataset} month={month} months={months} />
+      <div className={`grid items-stretch gap-5 ${date && hasCategory ? 'xl:grid-cols-[3fr_2fr]' : pair ? 'xl:grid-cols-2' : ''}`}>
+        {date && <TrendCard dataset={dataset} regular={!!q.data?.regular} />}
+        {hasCategory && <BreakdownCard dataset={dataset} month={month} />}
+        {!date && pair && <BreakdownCard dataset={dataset} month="" rows nth={1} />}
+        {!hasCategory && !date && hasNumber && <HistogramPanel dataset={dataset} scope={EMPTY_SCOPE} />}
+      </div>
+    </>
+  );
+}
 
 export function Overview() {
   const { user } = useAuth();
   const { datasets, dataset, loading, error, reload, selectDataset } = useWorkspace();
   const navigate = useNavigate();
-  const q = useQuery((s) => api.overview(s), []);
   const recent = [...datasets].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const fresh = datasets.filter((d) => Date.now() - Date.parse(d.created_at) < 7 * 86400000);
-  const cleaned = datasets.filter((d) => d.parent_id !== null);
-  const added = (n: number) => (n ? t(`+${formatNumber(n)} in the last 7 days`, `+${formatNumber(n)} τις τελευταίες 7 ημέρες`) : t('None added in the last 7 days', 'Καμία προσθήκη τις τελευταίες 7 ημέρες'));
 
   return (
     <>
       <Wave className="absolute top-0 right-0 -z-10 hidden h-56 w-3/5 md:block print:hidden" />
-      <header className="pb-2">
+      <header className="pb-1">
         <h1 className="md:text-[2.3rem]/tight">{t('Welcome', 'Καλώς ήρθες')}, {user?.name}! <span aria-hidden="true">👋</span></h1>
         <p className="mt-1 text-[1.1rem]">{t('Turn your data into useful insights.', 'Μετάτρεψε τα δεδομένα σου σε χρήσιμα συμπεράσματα.')}</p>
       </header>
-      <Loadable query={q} height={130}>
-        {(o) => <Stats items={[
-          { label: 'Datasets', value: formatNumber(o.total_datasets), icon: 'database', tone: 'blue', note: added(fresh.length) },
-          { label: t('Total rows', 'Συνολικές γραμμές'), value: formatNumber(o.total_rows), icon: 'trend', tone: 'green', note: added(fresh.reduce((a, d) => a + d.rows, 0)) },
-          { label: t('Analyses', 'Αναλύσεις'), value: formatNumber(o.total_analyses), icon: 'check', tone: 'violet', note: t('Up to one per dataset each day', 'Έως μία ανά dataset κάθε ημέρα') },
-          { label: t('Cleaned datasets', 'Καθαρισμένα datasets'), value: formatNumber(cleaned.length), icon: 'sparkles', tone: 'orange', note: added(cleaned.filter((d) => fresh.includes(d)).length) },
-        ]} />}
-      </Loadable>
       {error && <Notice kind="error" onRetry={reload}>{error}</Notice>}
       {!error && !loading && !dataset && <EmptyState />}
-      {dataset && (
-        <div className="grid items-stretch gap-5 xl:grid-cols-[3fr_2fr]" key={dataset.id}>
-          <TrendCard dataset={dataset} /><ShareCard dataset={dataset} />
-        </div>
-      )}
+      {dataset && <DatasetOverview key={dataset.id} dataset={dataset} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         {dataset && (
           <section className="card">

@@ -93,3 +93,17 @@ def test_xlsx_export_never_contains_formulas():
     sheet = load_workbook(io.BytesIO(write_xlsx(columns, [("=1+1", "2026-01-02"), (None, None)]))).active
     assert sheet["A2"].data_type == "s" and sheet["A2"].value == "=1+1"
     assert sheet["B2"].value.isoformat().startswith("2026-01-02")
+
+
+@pytest.mark.parametrize("name, agg, fmt", [
+    ("Age", "avg", "number"), ("Unit price", "avg", "currency"), ("Μισθός", "avg", "currency"), ("Rooms", "avg", "number"),
+    ("Total price", "sum", "currency"), ("Percentage", "sum", "number"), ("Quantity", "sum", "number"), ("Έσοδα", "sum", "currency")])
+def test_suggested_calculation(name, agg, fmt):
+    _, columns, frame, percent = read_file("a.csv", f"{name}\n5\n9\n2\n7\n".encode())
+    kpi = suggest_config(columns, frame, percent)["kpis"][1]
+    assert (kpi["agg"], kpi["format"]) == (agg, fmt)
+
+
+def test_money_comes_first():
+    _, columns, frame, percent = read_file("a.csv", b"Size,Rooms,Floor,Price\n50,2,1,100\n90,3,4,250\n70,1,2,180\n")
+    assert [k["column"] for k in suggest_config(columns, frame, percent)["kpis"]] == [None, "Price", "Size", "Rooms"]

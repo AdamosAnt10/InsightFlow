@@ -1,6 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { t } from '../lib/i18n';
-import { IconTile, type IconName, type Tone } from './Icon';
+import { Icon, IconTile, type IconName, type Tone } from './Icon';
 
 export const PageHead = ({ title, icon, tone, children }: { title: string; icon: IconName; tone?: Tone; children?: ReactNode }) => (
   <header className="flex items-center gap-4"><IconTile name={icon} tone={tone} /><div className="min-w-0"><h1>{title}</h1>{children && <p className="break-words text-muted">{children}</p>}</div></header>
@@ -29,6 +29,21 @@ export function Select({ label, value, onChange, options, disabled }: {
     </div>
   );
 }
+
+/** Τίτλος γραφήματος με τις επιλογές του κρυμμένες πίσω από ένα κουμπί. */
+export function EditableHead({ title, children }: { title: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3"><h2 className="min-w-0 break-words">{title}</h2><EditButton open={open} controls={id} onClick={() => setOpen(!open)} /></div>
+      <div id={id} hidden={!open} className="print:hidden"><div className="filter-row">{children}</div></div>
+    </>
+  );
+}
+export const EditButton = ({ open, controls, onClick }: { open: boolean; controls: string; onClick: () => void }) => (
+  <button type="button" className="btn btn-small shrink-0 gap-1.5 self-center print:hidden" aria-expanded={open} aria-controls={controls} onClick={onClick}><Icon name="edit" className="size-4" />{open ? t('Close', 'Κλείσιμο') : t('Edit', 'Επεξεργασία')}</button>
+);
 
 export const asOptions = (names: string[]) => names.map((n) => ({ value: n, label: n }));
 

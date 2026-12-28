@@ -79,6 +79,7 @@ function uploadWithProgress(form: FormData, onProgress: (share: number) => void)
 const json = async <T>(method: string, path: string, o?: Options): Promise<T> =>
   (await send(method, path, o)).json() as Promise<T>;
 
+export type DemoKind = 'sales' | 'staff' | 'stock';
 type Id = Dataset['id'];
 const ds = (id: Id) => `/datasets/${encodeURIComponent(id)}`;
 
@@ -114,7 +115,7 @@ export const api = {
     form.append('file', new Blob([content], { type: file.type }), file.name);
     return IS_MOCK ? json<Dataset>('POST', '/datasets', { form }) : uploadWithProgress(form, onProgress);
   },
-  addDemo: () => json<Dataset>('POST', '/datasets/demo'),
+  addDemo: (kind: DemoKind) => json<Dataset>('POST', '/datasets/demo', { params: new URLSearchParams({ kind }) }),
   overview: (signal?: AbortSignal) => json<Overview>('GET', '/overview', { signal }),
   summary: (id: Id, signal?: AbortSignal) => json<Summary>('GET', `${ds(id)}/summary`, { signal }),
   correlations: (id: Id, signal?: AbortSignal) => json<Correlations>('GET', `${ds(id)}/correlations`, { signal }),

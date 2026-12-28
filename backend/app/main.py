@@ -262,11 +262,11 @@ def upload_dataset(file: UploadFile, request: Request, user: User, db: Db):
 
 
 @api.post("/datasets/demo", status_code=201, dependencies=[Heavy])
-def add_demo_dataset(request: Request, user: User, db: Db):
-    """Made-up sales, for visitors without a file of their own."""
+def add_demo_dataset(request: Request, user: User, db: Db, kind: Literal["sales", "staff", "stock"] = "sales"):
+    """Made-up data, for visitors without a file of their own."""
     request.app.state.limits.hit(("write", user["id"], 60, HOUR))
     request.app.state.limits.room(db, user["id"])
-    dataset = demo.seed(db, user["id"])
+    dataset = demo.seed(db, user["id"], kind)
     db.log_activity(user["id"], "upload", dataset["id"], dataset["name"])
     return dataset
 
@@ -386,7 +386,8 @@ def ml_forecast(dataset: Dataset, scope: ScopeQuery, y: str | None = None,
     if interval == "month" and data["labels"]:  # to spot half-finished months
         days = dataset.db.chart_data(dataset.user_id, dataset.id, date_column, agg="count",
                                      interval="day", **scope)["labels"]
-        first, last = days[0], days[-1]
+        if len(days) > len(data["labels"]):  # one date per month means monthly figures, all complete
+            first, last = days[0], days[-1]
     return ml.forecast(data, interval, agg, periods, first, last)
 
 

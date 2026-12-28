@@ -78,8 +78,8 @@ def test_kpi_labels_follow_the_request(user):
     text = "Discount,Τζίρος\n5%,10\n10%,20\n20%,40\n"
     english = user.upload(text).json()
     made_in_greek = greek(user, "POST", "/datasets", 201, files={"file": ("x.csv", text.encode())})
-    en, el = (["Row count", "Average: Discount", "Total: Τζίρος"],
-              ["Πλήθος γραμμών", "Μέσος όρος: Discount", "Σύνολο: Τζίρος"])
+    en, el = (["Row count", "Total: Τζίρος", "Average: Discount"],
+              ["Πλήθος γραμμών", "Σύνολο: Τζίρος", "Μέσος όρος: Discount"])
 
     def labels(kpis):
         return [k["label"] for k in kpis]
@@ -130,6 +130,28 @@ def test_demo_in_both_languages(user):
     def numbers(dataset):
         return [k["value"] for k in user.ok("GET", f"/datasets/{dataset['id']}/kpis")]
     assert numbers(en) == numbers(el)
+
+
+@pytest.mark.parametrize("kind, rows, dated", [("staff", 84 * 18, True), ("stock", 312, False)])
+def test_other_demo_data(user, kind, rows, dated):
+    def load(ask):
+        dataset = ask("POST", f"/datasets/demo?kind={kind}", 201)
+        assert dataset["rows"] == rows and bool(dataset["config"]["date_column"]) == dated
+        kpis = user.ok("GET", f"/datasets/{dataset['id']}/kpis")
+        assert len(kpis) == 4 and all(k["value"] > 0 for k in kpis)
+        return dataset, [k["value"] for k in kpis]
+    en, numbers = load(user.ok)
+    el, same = load(lambda *args: greek(user, *args))
+    assert numbers == same
+    assert not GREEK.search(user("GET", f"/datasets/{en['id']}/export").text)
+    assert GREEK.search(el["name"]) and all(GREEK.search(k["label"]) for k in el["config"]["kpis"])
+    assert user("POST", "/datasets/demo?kind=other").status_code == 422
+
+
+def test_forecast_of_monthly_figures_keeps_every_month(user):
+    dataset = user.ok("POST", "/datasets/demo?kind=staff", 201)
+    result = user.ok("GET", f"/datasets/{dataset['id']}/ml/forecast", params={"y": "Hours", "periods": 3})
+    assert len(result["labels"]) == 21 and result["predicted"][17] is None and result["actual"][17] > 0
 
 
 @pytest.fixture

@@ -14,11 +14,16 @@ export const formatValue = (v: number | null, f: ValueFormat) =>
   v === null ? '–' : f === 'currency' ? eur.format(v) : f === 'percent' ? pct.format(v) : nf.format(v);
 export const formatTick = (v: number) => (Math.abs(v) >= 10000 ? compact.format(v) : nf.format(v));
 
-/** "2026-03" ή "2026-03-01" -> μορφή με την ημέρα πρώτη, και στις δύο γλώσσες. Ό,τι άλλο μένει όπως είναι. */
+/** "2026-03" -> "Mar 2026", "2026-03-01" -> "1 Mar 2026": με όνομα μήνα, για να μη μπερδεύεται η ημέρα με τον μήνα. Ό,τι άλλο μένει όπως είναι. */
+const short = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...o, timeZone: 'UTC' });
+const monthDate = short({ month: 'short', year: 'numeric' });
+const fullDate = short({ day: 'numeric', month: 'short', year: 'numeric' });
 export function formatLabel(label: string, monthly = false) {
   const m = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(label);
   if (!m) return label;
-  return monthly || !m[3] ? `${m[2]}/${m[1]}` : `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(`${m[1]}-${m[2]}-${m[3] ?? '01'}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return label;
+  return (monthly || !m[3] ? monthDate : fullDate).format(d);
 }
 export function formatCell(v: Cell | undefined, type?: Column['type']) {
   if (v === null || v === undefined || v === '') return '–';
@@ -27,7 +32,7 @@ export function formatCell(v: Cell | undefined, type?: Column['type']) {
 }
 export const formatDateTime = (s: string) => {
   const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString(locale);
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 export const AGG_LABEL: Record<Agg, string> = { sum: t('Sum', 'Άθροισμα'), avg: t('Average', 'Μέσος όρος'), count: t('Count', 'Πλήθος') };
@@ -46,6 +51,10 @@ export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').to
 
 const compactEur = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
 export const formatCompact = (v: number, f: ValueFormat = 'number') => (f === 'currency' ? compactEur.format(v) : f === 'percent' ? pct.format(v) : compact.format(v));
+/** Για τις κάρτες της Αρχικής: χωρίς δεκαδικά στα μεγάλα νούμερα. */
+export const formatShort = (v: number | null, f: ValueFormat) => (v === null || f === 'percent' || Math.abs(v) < 1000 ? formatValue(v, f) : Math.abs(v) >= 100000 ? formatCompact(v, f) : (f === 'currency' ? eur0 : nf0).format(v));
+const nf0 = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+const eur0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 
 const ago = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
 /** «σήμερα», «χθες», «πριν από 3 ημέρες». Μετρά ημερολογιακές ημέρες. */
