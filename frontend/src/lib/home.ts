@@ -61,7 +61,10 @@ export const isRegular = (months: string[]) => {
 };
 
 export async function homeMonths(d: Dataset, signal: AbortSignal) {
-  const { labels } = await api.chart(d.id, EMPTY_SCOPE, { x: d.config.date_column!, agg: 'count', interval: 'day' }, signal);
-  const months = fullMonths(labels.map((l) => l.slice(0, 10)));
-  return { months, regular: isRegular(months) };
+  const { labels, series } = await api.chart(d.id, EMPTY_SCOPE, { x: d.config.date_column!, agg: 'count', interval: 'day' }, signal);
+  const days = labels.map((l) => l.slice(0, 10));
+  const months = fullMonths(days);
+  // Οι γραμμές χωρίς ημερομηνία λείπουν από κάθε γράφημα στον χρόνο.
+  const undated = Math.max(0, d.rows - (series[0]?.values ?? []).reduce<number>((a, v) => a + (v ?? 0), 0));
+  return { months, regular: isRegular(months), undated, first: days[0] as string | undefined, last: days[days.length - 1] as string | undefined };
 }

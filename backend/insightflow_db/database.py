@@ -596,6 +596,19 @@ class Database:
             for i, (kpi, now, old) in enumerate(zip(kpis, current, previous))
         ]
 
+    def totals(self, user_id, dataset_id, measures, date_from=None, date_to=None, filters=None):
+        """One value per (agg, column) pair, over all matching rows. Column None counts rows."""
+        period = self._period(date_from, date_to)
+        with self._connection() as conn:
+            dataset = self._load(conn, user_id, dataset_id)
+            if not measures:
+                return {"values": []}
+            selects = sql.SQL(", ").join(dataset.aggregate(agg, column) for agg, column in measures)
+            where, params = dataset.where(*period, filters)
+            cur = conn.cursor(row_factory=psycopg.rows.tuple_row)
+            cur.execute(sql.SQL("SELECT {} FROM {}{}").format(selects, dataset.table, where), params)
+            return {"values": list(cur.fetchone())}
+
     def chart_data(self, user_id, dataset_id, x, y=None, agg="sum", interval=None,
                    group_by=None, date_from=None, date_to=None, filters=None):
         """Labels exist only for periods/categories that have rows."""

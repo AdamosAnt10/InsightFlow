@@ -2,9 +2,9 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import type { ChartData, Forecast } from '../services/types';
+import type { ChartData, Forecast, ValueFormat } from '../services/types';
 import { t } from '../lib/i18n';
-import { formatLabel, formatNumber, formatTick } from '../lib/format';
+import { formatLabel, formatNumber, formatTick, formatValue } from '../lib/format';
 
 const MAX_SERIES = 8;
 const MAX_BARS = 20;
@@ -14,17 +14,17 @@ export const margin = { top: 8, right: 16, bottom: 4, left: 4 };
 interface Entry { name: string; color: string; value: string }
 export function Tip({ title, entries }: { title: string; entries: Entry[] }) {
   return (
-    <div className="rounded-lg border border-edge bg-surface px-3 py-2 text-[.86rem] shadow-lg">
+    <div className="max-w-64 rounded-lg border border-edge bg-surface px-3 py-2 text-[.86rem] shadow-lg sm:max-w-96">
       <div className="text-muted">{title}</div>
       {entries.map((e) => (
-        <div className="flex items-center gap-2" key={e.name}><i className="h-[3px] w-3 shrink-0 rounded-sm" style={{ background: e.color }} /><b>{e.value}</b><span className="text-muted">{e.name}</span></div>
+        <div className="flex items-center gap-2" key={e.name}><i className="h-[3px] w-3 shrink-0 rounded-sm" style={{ background: e.color }} /><b>{e.value}</b><span className="min-w-0 wrap-anywhere text-muted">{e.name}</span></div>
       ))}
     </div>
   );
 }
 
 export const Legend = ({ items, line }: { items: { name: string; color: string }[]; line?: boolean }) => (
-  <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[.86rem] text-muted">{items.map((i) => <li key={i.name} className="flex items-center gap-1.5"><i className={line ? 'h-[3px] w-4 shrink-0 rounded-sm' : 'size-2.5 shrink-0 rounded-[3px]'} style={{ background: i.color }} />{i.name}</li>)}</ul>
+  <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[.86rem] text-muted">{items.map((i) => <li key={i.name} className="flex min-w-0 items-center gap-1.5"><i className={line ? 'h-[3px] w-4 shrink-0 rounded-sm' : 'size-2.5 shrink-0 rounded-[3px]'} style={{ background: i.color }} /><span className="min-w-0 wrap-anywhere">{i.name}</span></li>)}</ul>
 );
 
 /** Κάθε γράφημα έχει και μορφή πίνακα με όλες τις τιμές. */
@@ -71,9 +71,11 @@ function useSeriesColors(names: string[]) {
 
 const weight = (values: (number | null)[]) => values.reduce<number>((a, v) => a + Math.abs(v ?? 0), 0);
 
-export function DataChart({ data, kind, measure, xLabel, monthly }: {
-  data: ChartData; kind: 'line' | 'bar'; measure: string; xLabel: string; monthly?: boolean;
+export function DataChart({ data, kind, measure, xLabel, monthly, format = 'number', labelOf = (l) => formatLabel(l, monthly) }: {
+  data: ChartData; kind: 'line' | 'bar'; measure: string; xLabel: string; monthly?: boolean; format?: ValueFormat; labelOf?: (label: string) => string;
 }) {
+  const show = (v: number | null | undefined) => formatValue(v ?? null, format);
+  const tick = (v: number) => (format === 'percent' ? show(v) : formatTick(v));
   const single = data.series.length === 1;
   const kept = data.series.length > MAX_SERIES
     ? new Set([...data.series].sort((a, b) => weight(b.values) - weight(a.values)).slice(0, MAX_SERIES).map((s) => s.name)) : null;
@@ -92,6 +94,10 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
     const size = (p: (typeof points)[number]) => series.reduce((a, _, j) => a + Number(p[`s${j}`] ?? 0), 0);
     points = [...points].sort((a, b) => size(b) - size(a)).slice(0, MAX_BARS);
   }
+  // Μια τιμή ανάμεσα σε κενά δεν σχηματίζει γραμμή, οπότε φαίνεται ως κουκκίδα.
+  const valueAt = (j: number, i: number) => points[i]?.[`s${j}`] ?? null;
+  const isLonely = (j: number, i: number) => valueAt(j, i) !== null && valueAt(j, i - 1) === null && valueAt(j, i + 1) === null;
+  const lonely = (j: number) => points.some((_, i) => isLonely(j, i));
   const notes = [
     kept && t(`Showing the ${MAX_SERIES} largest of ${data.series.length} series.`, `Εμφανίζονται οι ${MAX_SERIES} μεγαλύτερες από ${data.series.length} σειρές.`),
     isBar && data.labels.length > MAX_BARS && t(`Showing the ${MAX_BARS} largest of ${data.labels.length} categories.`, `Εμφανίζονται οι ${MAX_BARS} μεγαλύτερες από ${data.labels.length} κατηγορίες.`),
@@ -103,8 +109,8 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
       cursor={isBar ? { fill: 'var(--hover)' } : { stroke: 'var(--axis)', strokeWidth: 1 }}
       isAnimationActive={false}
       content={({ active, payload, label }) => (active && payload?.length ? (
-        <Tip title={formatLabel(String(label), monthly)} entries={series.map((s, j) => ({
-          name: nameOf(s.name), color: colorOf(s.name), value: formatNumber(payload[0].payload[`s${j}`] as number | null),
+        <Tip title={labelOf(String(label))} entries={series.map((s, j) => ({
+          name: nameOf(s.name), color: colorOf(s.name), value: show(payload[0].payload[`s${j}`] as number | null),
         }))} />
       ) : null)}
     />
@@ -115,12 +121,12 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
       legend={single ? undefined : <Legend items={items} line={!isBar} />}
       note={notes.length ? `${notes.join(' ')} ${t('All values are in the table.', 'Όλες οι τιμές είναι στον πίνακα.')}` : undefined}
       head={[xLabel, ...data.series.map((s) => nameOf(s.name))]}
-      rows={data.labels.map((l, i) => [formatLabel(l, monthly), ...data.series.map((s) => formatNumber(s.values[i]))])}
+      rows={data.labels.map((l, i) => [labelOf(l), ...data.series.map((s) => show(s.values[i]))])}
       chart={isBar ? (
         <ResponsiveContainer width="100%" height={Math.max(160, points.length * (series.length * 16 + 18) + 40)}>
           <BarChart data={points} layout="vertical" margin={margin} barGap={2}>
             <CartesianGrid horizontal={false} stroke="var(--grid)" />
-            <XAxis type="number" tickFormatter={formatTick} {...axis} axisLine={false} />
+            <XAxis type="number" tickFormatter={tick} {...axis} axisLine={false} />
             <YAxis type="category" dataKey="label" width={120} interval={0} {...axis} tickFormatter={(v: string) => (v.length > 16 ? `${v.slice(0, 15)}…` : v)} />
             {tooltip}
             {series.map((s, j) => <Bar key={s.name} dataKey={`s${j}`} fill={colorOf(s.name)} radius={[0, 4, 4, 0]} maxBarSize={single ? 20 : 14} isAnimationActive={false} />)}
@@ -130,12 +136,12 @@ export function DataChart({ data, kind, measure, xLabel, monthly }: {
         <ResponsiveContainer width="100%" height={280}>
           <LineChart data={points} margin={margin}>
             <CartesianGrid vertical={false} stroke="var(--grid)" />
-            <XAxis dataKey="label" tickFormatter={(v: string) => formatLabel(v, monthly)} minTickGap={36} {...axis} />
-            <YAxis tickFormatter={formatTick} width={64} {...axis} axisLine={false} />
+            <XAxis dataKey="label" tickFormatter={labelOf} minTickGap={36} {...axis} />
+            <YAxis tickFormatter={tick} width={64} {...axis} axisLine={false} />
             {tooltip}
             {series.map((s, j) => (
               <Line key={s.name} dataKey={`s${j}`} stroke={colorOf(s.name)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" type="linear"
-                dot={points.length === 1 ? { r: 4, fill: colorOf(s.name) } : false} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
+                dot={lonely(j) ? (p: { index: number; cx?: number; cy?: number }) => (isLonely(j, p.index) ? <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={colorOf(s.name)} /> : <g key={p.index} />) : false} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
             ))}
           </LineChart>
         </ResponsiveContainer>

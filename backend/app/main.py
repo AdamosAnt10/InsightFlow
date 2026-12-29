@@ -316,6 +316,14 @@ def kpis(dataset: Dataset, scope: ScopeQuery):
     return dataset.db.compute_kpis(dataset.user_id, dataset.id, **scope)
 
 
+@api.get("/datasets/{dataset_id}/totals")
+def totals(dataset: Dataset, scope: ScopeQuery,
+           measure: Annotated[list[str], Query(min_length=1, max_length=40)]):
+    """Repeated measure=agg:column. Without a column (count:) all rows are counted."""
+    pairs = [(agg, column or None) for agg, _, column in (m.partition(":") for m in measure)]
+    return dataset.db.totals(dataset.user_id, dataset.id, pairs, **scope)
+
+
 @api.get("/datasets/{dataset_id}/chart")
 def chart(dataset: Dataset, scope: ScopeQuery, x: str, y: str | None = None,
           agg: Literal["sum", "avg", "count"] = "sum", interval: Literal["day", "month"] = "day",

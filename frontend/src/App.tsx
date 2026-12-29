@@ -7,6 +7,7 @@ import { Analysis } from './pages/Analysis';
 import { Assistant } from './pages/Assistant';
 import { Analytics } from './pages/Analytics';
 import { Cleaning } from './pages/Cleaning';
+import { Compare } from './pages/Compare';
 import { Datasets } from './pages/Datasets';
 import { Explorer } from './pages/Explorer';
 import { Login } from './pages/Login';
@@ -28,6 +29,7 @@ function Screens() {
             <Route path="overview" element={<Overview />} />
             <Route path="datasets" element={<Datasets />} />
             <Route path="upload" element={<Upload />} />
+            <Route path="compare" element={<Compare />} />
             <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Settings />} />
           </Route>

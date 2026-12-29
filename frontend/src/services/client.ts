@@ -1,7 +1,7 @@
 import { language, t } from '../lib/i18n';
 import { ApiError } from './error';
 import type {
-  Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Estimate, EstimateModel, Forecast, ForecastQuery,
+  Agg, Anomalies, ChartData, ChartQuery, Dataset, DatasetConfig, Estimate, EstimateModel, Forecast, ForecastQuery,
   CleanHistoryItem, CleanResult, CleanStep, Correlations, Histogram, Insights, Kpi, NewReport, Overview, ReportItem, RowsPage, Scatter, Scope,
   Segments, Session, Summary, User,
 } from './types';
@@ -136,6 +136,12 @@ export const api = {
   kpis: (id: Id, scope: Scope, signal?: AbortSignal) => json<Kpi[]>('GET', `${ds(id)}/kpis`, { params: withScope(scope), signal }),
   chart: (id: Id, scope: Scope, q: ChartQuery, signal?: AbortSignal) =>
     json<ChartData>('GET', `${ds(id)}/chart`, { params: withScope(scope, { ...q }), signal }),
+  /** Μία τιμή για κάθε measure, με την ίδια σειρά. Έως 40 μαζί. Χωρίς στήλη μετρά όλες τις γραμμές. */
+  totals: async (id: Id, scope: Scope, measures: { agg: Agg; column: string | null }[], signal?: AbortSignal) => {
+    const params = withScope(scope);
+    measures.forEach((m) => params.append('measure', `${m.agg}:${m.column ?? ''}`));
+    return (await json<{ values: (number | null)[] }>('GET', `${ds(id)}/totals`, { params, signal })).values;
+  },
   exportFile: async (id: Id, scope: Scope, format: 'csv' | 'xlsx') =>
     (await send('GET', `${ds(id)}/export`, { params: withScope(scope, { format }) })).blob(),
 

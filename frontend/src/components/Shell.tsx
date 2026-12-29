@@ -19,6 +19,7 @@ const NAV: { to: string; en: string; el: string; icon: IconName }[] = [
   { to: '/overview', en: 'Home', el: 'Αρχική', icon: 'home' }, { to: '/datasets', en: 'My datasets', el: 'Τα datasets μου', icon: 'database' },
   { to: '/upload', en: 'Upload', el: 'Ανέβασμα', icon: 'upload' }, { to: '/explorer', en: 'Data Explorer', el: 'Data Explorer', icon: 'table' },
   { to: '/cleaning', en: 'Cleaning', el: 'Καθαρισμός', icon: 'sparkles' }, { to: '/analytics', en: 'Analytics', el: 'Analytics', icon: 'bars' },
+  { to: '/compare', en: 'Compare', el: 'Σύγκριση', icon: 'compare' },
   { to: '/ml', en: 'Machine Learning', el: 'Machine Learning', icon: 'trend' }, { to: '/ai', en: 'AI assistant', el: 'AI βοηθός', icon: 'bot' },
   { to: '/reports', en: 'Reports', el: 'Reports', icon: 'file' }, { to: '/settings', en: 'Settings', el: 'Ρυθμίσεις', icon: 'settings' },
 ];

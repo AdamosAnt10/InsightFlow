@@ -191,6 +191,66 @@ def test_other_users_get_404(client, user, other):
     assert user.ok("GET", "/datasets") == [dataset]
 
 
+def test_totals(user, other):
+    path = f"/datasets/{user.upload('Κατ:ηγορία,Net: total' + chr(10) + 'α,10' + chr(10) + 'β,30').json()['id']}/totals"
+
+    def ask(*measures, status=200, who=user, **more):
+        return who.ok("GET", path, status, params={"measure": list(measures), **more})
+    # Column names may contain ':'.
+    assert ask("sum:Net: total", "avg:Net: total", "count:", "count") == {"values": [40, 20, 2, 2]}
+    assert ask("sum:Net: total", filter="Κατ:ηγορία:α") == {"values": [10]}
+    ask(status=422)
+    ask(*["count:"] * 41, status=422)
+    ask("sum:", status=422)
+    ask("drop:Net: total", status=422)
+    ask("count:", status=404, who=other)
+
+
+def test_totals_edge_cases(user):
+    text = "a,a:b,Ημ\n1,10,2026-01-01\n2,,2026-02-01\n,,2026-02-02\n"
+    path = f"/datasets/{user.upload(text).json()['id']}/totals"
+
+    def ask(*measures, status=200, **more):
+        return user.ok("GET", path, status, params={"measure": list(measures), **more})
+    assert ask("sum:a", "sum:a:b", "count:a", "count:a:b", "count:") == {"values": [3, 10, 2, 1, 3]}
+    assert ask("sum:a", "sum:a") == {"values": [3, 3]}  # one value per measure, also when repeated
+    # Nothing to add up is null and not 0: first an empty period, then rows without a value.
+    assert ask("sum:a", "avg:a", "count:a", "count:", **{"from": "2020-01-01", "to": "2020-01-31"}) == {
+        "values": [None, None, 0, 0]}
+    assert ask("sum:a:b", "count:", **{"from": "2026-02-01"}) == {"values": [None, 2]}
+    assert ask("count:", filter=["a:1", "a:2"]) == {"values": [2]}
+    for bad in ("", ":a", "SUM:a", "max:a", "sum:Ημ", "sum:missing", "sum: a", "count:a;b"):
+        ask("count:", bad, status=422)
+    ask("count:", status=422, filter="missing:1")
+    ask("count:", status=422, **{"from": "2026-02-01", "to": "2026-01-01"})
+    assert ask(*["count:"] * 40) == {"values": [3] * 40}
+
+
+def test_compare_two_datasets(user):
+    """What the Compare page does: the same figures from two files with different names and periods."""
+    english = ("Date,City,Revenue\n2025-01-10,Athens,100\n2025-01-20,Patras,50.5\n"
+               "2025-02-05,Athens,200\n2025-03-01,Patras,999\n")
+    greek = ("Ημερομηνία,Πόλη,Έσοδα\n2026-01-15,Αθήνα,300\n2026-02-01,Πάτρα,20\n"
+             "2026-02-28,Αθήνα,80\n2026-02-28,Αθήνα,\n")
+    cases = [  # totals: sum, average of the filled values, filled values, rows
+        (english, "Revenue", "Date", "City:Athens", {"from": "2025-01-01", "to": "2025-02-28"},
+         [350.5, 350.5 / 3, 3, 3], ["2025-01", "2025-02"], [150.5, 200], [300, 150, 2, 2]),
+        (greek, "Έσοδα", "Ημερομηνία", "Πόλη:Αθήνα", {"from": "2026-01-01", "to": "2026-02-28"},
+         [400, 400 / 3, 3, 4], ["2026-01", "2026-02"], [300, 100], [380, 190, 2, 3]),
+    ]
+    paths = [f"/datasets/{user.upload(case[0]).json()['id']}" for case in cases]
+    for path, (_, y, date, city, period, expected, months, by_month, filtered) in zip(paths, cases):
+        measures = {"measure": [f"sum:{y}", f"avg:{y}", f"count:{y}", "count:"], **period}
+        assert user.ok("GET", path + "/totals", params=measures)["values"] == pytest.approx(expected)
+        assert user.ok("GET", path + "/totals", params={**measures, "filter": city})["values"] == filtered
+        chart = user.ok("GET", path + "/chart", params={"x": date, "y": y, "interval": "month", **period})
+        assert (chart["labels"], chart["series"][0]["values"]) == (months, by_month)
+        assert sum(by_month) == expected[0]
+    # The column of one file does not exist in the other.
+    user.ok("GET", paths[0] + "/totals", 422, params={"measure": "sum:Έσοδα"})
+    user.ok("GET", paths[1] + "/totals", 422, params={"measure": "sum:Revenue"})
+
+
 def test_demo_dataset(client, user, other):
     assert client.post("/api/datasets/demo").status_code == 401
     dataset = user.ok("POST", "/datasets/demo", 201)

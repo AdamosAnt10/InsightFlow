@@ -74,7 +74,8 @@ endpoints (π.χ. `/analytics/{id}/kpis`, `/datasets/upload`), ισχύουν τ
 - `POST /datasets/demo?kind=sales|staff|stock` -> 201 dataset με έτοιμα φανταστικά δεδομένα (προεπιλογή `sales`)
 - `GET /datasets/{id}/scatter?x=&y=&limit=1000` -> `{points:[[x,y]], total}` (δείγμα αν total > limit)
 - `GET /datasets/{id}/histogram?column=&bins=20` -> `{bins:[{from, to, count}]}`
-- Και τα δύο δέχονται `from`, `to`, `filter` όπως το `/chart`.
+- `GET /datasets/{id}/totals?measure=sum:Έσοδα&measure=count:` -> `{values:[...]}`, μία τιμή για κάθε `measure` (`agg:στήλη`, 1 έως 40). Χωρίς τιμές, `sum` και `avg` δίνουν `null` και `count` δίνει 0. Χωρίς `from`/`to` μετρούν και οι γραμμές χωρίς ημερομηνία, που δεν φαίνονται στο `/chart` ανά μήνα. Το χρησιμοποιεί η σελίδα Compare.
+- Όλα δέχονται `from`, `to`, `filter` όπως το `/chart`.
 
 ## Νέα endpoints, φάση Β
 - ML και AI: όπως στο v1.1. Το AI παίρνει μόνο συγκεντρωτικά στοιχεία, ποτέ ολόκληρο το dataset.
@@ -107,6 +108,7 @@ endpoints (π.χ. `/analytics/{id}/kpis`, `/datasets/upload`), ισχύουν τ
 | Data Explorer: σύνολα, προεπισκόπηση, στήλες, στατιστικά | Α |
 | Data Cleaning: επιλογή βημάτων, σύγκριση πριν/μετά, ιστορικό | Α |
 | Analytics: KPI, line, bar, pie, scatter, histogram, συσχετίσεις, φίλτρα, επιλογή αξόνων | Α |
+| Compare: δύο datasets δίπλα-δίπλα, ταίριασμα στηλών, κοινοί μήνες, κάρτες, γράφημα, στοιχεία αρχείων | Γ |
 | Settings: προφίλ, κωδικός, KPI ανά dataset | Α |
 | AI Insights, Predictions, Reports | Β |
 

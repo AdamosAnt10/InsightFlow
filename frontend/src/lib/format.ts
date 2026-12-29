@@ -10,6 +10,8 @@ const signedPct = new Intl.NumberFormat(locale, { style: 'percent', maximumFract
 
 export const formatNumber = (v: number | null | undefined) => (v == null ? '–' : nf.format(v));
 export const formatSignedPercent = (v: number) => signedPct.format(v);
+const signed = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+export const formatSignedNumber = (v: number) => signed.format(v);
 export const formatValue = (v: number | null, f: ValueFormat) =>
   v === null ? '–' : f === 'currency' ? eur.format(v) : f === 'percent' ? pct.format(v) : nf.format(v);
 export const formatTick = (v: number) => (Math.abs(v) >= 10000 ? compact.format(v) : nf.format(v));
@@ -51,8 +53,8 @@ export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').to
 
 const compactEur = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
 export const formatCompact = (v: number, f: ValueFormat = 'number') => (f === 'currency' ? compactEur.format(v) : f === 'percent' ? pct.format(v) : compact.format(v));
-/** Για τις κάρτες της Αρχικής: χωρίς δεκαδικά στα μεγάλα νούμερα. */
-export const formatShort = (v: number | null, f: ValueFormat) => (v === null || f === 'percent' || Math.abs(v) < 1000 ? formatValue(v, f) : Math.abs(v) >= 100000 ? formatCompact(v, f) : (f === 'currency' ? eur0 : nf0).format(v));
+/** Για τις κάρτες: χωρίς δεκαδικά στα μεγάλα νούμερα, και σύντομα («€1.2m») από το compactFrom και πάνω. */
+export const formatShort = (v: number | null, f: ValueFormat, compactFrom = 100000) => (v === null || f === 'percent' || Math.abs(v) < 1000 ? formatValue(v, f) : Math.abs(v) >= compactFrom ? formatCompact(v, f) : (f === 'currency' ? eur0 : nf0).format(v));
 const nf0 = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
 const eur0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 

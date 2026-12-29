@@ -66,6 +66,23 @@ def test_dataset_errors(user):
     assert greek(user, "POST", path + "/clean", 422, json=step)["detail"] == "Βήμα 1: Άγνωστη στήλη: c"
 
 
+def test_totals_errors(user, other):
+    path = f"/datasets/{user.upload('a,b' + chr(10) + '1,x').json()['id']}/totals"
+    for query, en, el in (
+            ("", "Invalid request: measure is missing", "Μη έγκυρο αίτημα: measure λείπει"),
+            ("?" + "&".join(["measure=count:"] * 41), "Invalid request: measure does not have a valid value",
+             "Μη έγκυρο αίτημα: measure δεν έχει έγκυρη τιμή"),
+            ("?measure=max:a", "Unknown calculation: max", "Άγνωστος υπολογισμός: max"),
+            ("?measure=sum:", "A sum or average needs a column", "Χρειάζεται στήλη για άθροισμα ή μέσο όρο"),
+            ("?measure=sum:c", "Unknown column: c", "Άγνωστη στήλη: c"),
+            ("?measure=sum:b", "Column “b” does not have a suitable type", "Η στήλη «b» δεν έχει κατάλληλο τύπο"),
+            ("?measure=count:&filter=c:1", "Invalid filter: c:1", "Μη έγκυρο φίλτρο: c:1")):
+        assert greek(user, "GET", path + query, 422)["detail"] == el
+        assert user.ok("GET", path + query, 422)["detail"] == en
+    assert greek(other, "GET", path + "?measure=count:", 404)["detail"] == "Το dataset δεν βρέθηκε"
+    assert other.ok("GET", path + "?measure=count:", 404)["detail"] == "Dataset not found"
+
+
 def test_requests_at_the_same_time(client):
     def ask(i):
         return client.get("/api/auth/me", headers=EL if i % 2 else {}).json()["detail"]

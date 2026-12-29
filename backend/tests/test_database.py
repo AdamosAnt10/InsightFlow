@@ -103,6 +103,7 @@ class DatabaseTest(unittest.TestCase):
                      lambda: db.delete_dataset(o, id), lambda: db.get_rows(o, id),
                      lambda: db.iter_rows(o, id), lambda: db.compute_kpis(o, id),
                      lambda: db.chart_data(o, id, "Ημ", agg="count"),
+                     lambda: db.totals(o, id, [("count", None)]),
                      lambda: db.column_values(o, id, "Πόλη")):
             self.assertRaises(NotFound, call)
         self.assertEqual(db.list_datasets(o), [])
@@ -147,6 +148,41 @@ class DatabaseTest(unittest.TestCase):
         kpis = self.db.compute_kpis(self.user, id, "2020-01-01", "2020-01-02")
         self.assertEqual([(k["value"], k["change_pct"]) for k in kpis], [(0, None), (None, None)])
         self.assertRaises(InvalidQuery, self.db.compute_kpis, self.user, id, "2026-02-02", "2026-02-01")
+
+    def test_totals(self):
+        id = self.make()
+        wanted = [("count", None), ("sum", AMOUNT), ("avg", AMOUNT), ("count", "Πόλη")]
+        total = lambda *a, **k: self.db.totals(self.user, id, *a, **k)["values"]
+        kpis = [k["value"] for k in self.db.compute_kpis(self.user, id)]
+        self.assertEqual(total(wanted)[:2], kpis)
+        self.assertEqual(total(wanted[:2], date_from="2026-02-01", date_to="2026-02-02"), [3, 60.0])
+        self.assertEqual(total(wanted[:3], date_from="2020-01-01", date_to="2020-01-02"), [0, None, None])
+        for bad in (("max", AMOUNT), ("sum", "Πόλη"), ("sum", None), ("sum", "λείπει")):
+            self.assertRaises(InvalidQuery, total, [bad])
+        # Empty cells: skipped by sum, avg and count(column), counted by count(None).
+        self.assertEqual(total(wanted), [5, 75.0, 18.75, 4])
+        self.assertEqual(total(wanted[:2], filters=[("Πόλη", "Αθήνα"), ("Πόλη", "Πάτρα")]), [3, 70.0])
+        self.assertEqual(total(wanted[:2], filters=[("Πόλη", "' OR 1=1 --")]), [0, None])
+        self.assertRaises(InvalidQuery, total, wanted, filters=[("λείπει", "1")])
+        for bad in (("sum", "c2"), ("sum", 'c2") FROM users --'), ("sum(c2), count", None)):
+            self.assertRaises(InvalidQuery, total, [bad])
+        self.assertEqual(self.db.totals(self.user, self.make([]), []), {"values": []})
+
+    def test_totals_without_date_column(self):
+        id = self.make(config={})
+        self.assertEqual(self.db.totals(self.user, id, [("count", None), ("sum", AMOUNT)],
+                                        "2026-02-01", "2026-02-02"), {"values": [5, 75.0]})
+
+    def test_totals_match_monthly_chart(self):
+        data = demo.seed(self.db, self.user)
+        id, (day, *_, revenue, cost) = data["id"], [c["name"] for c in data["columns"]]
+        first, last = (self.db.chart_data(self.user, id, day, agg="count")["labels"][i] for i in (40, -40))
+        for column in (revenue, cost):
+            for period in ((None, None), (first, last)):  # the second cuts months in half
+                total = self.db.totals(self.user, id, [("sum", column)], *period)["values"][0]
+                chart = self.db.chart_data(self.user, id, day, column, interval="month",
+                                           date_from=period[0], date_to=period[1])
+                self.assertAlmostEqual(sum(chart["series"][0]["values"]), total, places=2)
 
     def test_chart(self):
         id = self.make()

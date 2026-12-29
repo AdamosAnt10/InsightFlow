@@ -12,12 +12,12 @@ const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 214748364
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const DAY = 86400000;
 
-function sampleRows(): Row[] {
+function sampleRows(year = 2026): Row[] {
   const regions = [t('Attica', 'Αττική'), t('Thessaloniki', 'Θεσσαλονίκη'), t('Crete', 'Κρήτη'), t('Patras', 'Πάτρα')];
   const products = ['Laptop', t('Monitor', 'Οθόνη'), t('Keyboard', 'Πληκτρολόγιο'), t('Headphones', 'Ακουστικά'), t('Camera', 'Κάμερα')];
   const price = [890, 240, 55, 95, 130];
   const out: Row[] = [];
-  const start = Date.UTC(2026, 0, 1);
+  const start = Date.UTC(year, 0, 1);
   for (let d = 0; d < 330; d++) {
     for (let n = 0; n < 3; n++) {
       const p = Math.floor(rand() * 5);
@@ -112,6 +112,11 @@ demo.config.kpis = [
   { column: null, agg: 'count', label: t('Orders', 'Παραγγελίες'), format: 'number' },
   { column: 'discount', agg: 'avg', label: t('Average discount', 'Μέση έκπτωση'), format: 'percent' },
 ];
+// Δεύτερο, παλιότερο αρχείο, για τη σελίδα Compare.
+const older = add(t('Sales 2025 (demo)', 'Πωλήσεις 2025 (demo)'), sampleRows(2025));
+older.config = structuredClone(demo.config);
+older.created_at = new Date(Date.now() - 30 * DAY).toISOString();
+activity.shift();
 
 const num = (v: Cell) => (typeof v === 'number' ? v : 0);
 function aggregate(rows: Row[], y: string | null | undefined, agg: Agg): number | null {
@@ -138,6 +143,7 @@ function chart(rows: Row[], meta: Dataset, p: URLSearchParams): ChartData {
   const cells = new Map<string, Row[]>();
   const labels = new Set<string>(); const names = new Set<string>();
   for (const r of rows) {
+    if (isDate && r[x] === null) continue;
     const l = key(r); const n = g ? String(r[g]) : (y ?? 'count');
     labels.add(l); names.add(n);
     const k = JSON.stringify([l, n]);
@@ -258,6 +264,15 @@ async function handle(method: string, path: string, p: URLSearchParams, body: un
       return { bins };
     }
     case 'chart': return chart(rows, meta, p);
+    case 'totals': {
+      const measures = p.getAll('measure');
+      if (!measures.length || measures.length > 40) throw new Fail(422, t('Between 1 and 40 measures are needed.', 'Χρειάζονται από 1 έως 40 μετρήσεις.'));
+      return { values: measures.map((m) => {
+        const at = m.indexOf(':'); const agg = m.slice(0, at) as Agg; const column = m.slice(at + 1);
+        if (column ? !meta.columns.some((c) => c.name === column && (agg === 'count' || c.type === 'number')) : agg !== 'count') throw new Fail(422, t(`Unknown measure: ${m}`, `Άγνωστη μέτρηση: ${m}`));
+        return aggregate(rows, column, agg);
+      }) };
+    }
     case 'export': {
       if (p.get('format') !== 'csv') throw new Fail(415, t('The demo version only exports CSV.', 'Η demo έκδοση εξάγει μόνο CSV.'));
       const names = meta.columns.map((c) => c.name);

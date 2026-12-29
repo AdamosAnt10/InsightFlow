@@ -1,5 +1,6 @@
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import HTTPException
@@ -110,6 +111,19 @@ def test_heavy_work_runs_one_at_a_time(demo_client, monkeypatch):
     [t.start() for t in threads], [t.join() for t in threads]
     assert 503 in replies
     assert user("GET", path).status_code == 200  # a refused request does not keep the slot
+
+
+def test_compare_page_fits_in_the_limits(demo_client):
+    """Two datasets, ten requests at once, opened many times in a row."""
+    user = Account(demo_client)
+    urls = []
+    for _ in range(2):
+        path = f"/datasets/{user.upload('d,c,n' + chr(10) + '2026-01-01,x,1' + chr(10) + '2026-02-01,y,2').json()['id']}"
+        urls += [path, path + "/summary", path + "/totals?measure=sum:n&measure=count:",
+                 path + "/chart?x=d&y=n&interval=month", path + "/chart?x=c&y=n"]
+    with ThreadPoolExecutor(10) as pool:
+        for _ in range(10):
+            assert list(pool.map(lambda url: user("GET", url).status_code, urls)) == [200] * 10
 
 
 def test_dropped_connections_are_replaced(demo_client):

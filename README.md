@@ -22,6 +22,8 @@ The interface is in English, with Greek one click away. The screenshots use gene
 - **Data cleaning** in steps: remove duplicates, fill or drop missing values, rename, change type, filter. Every run
   creates a new version with its history, and the original stays untouched.
 - **Analytics** with configurable KPIs, filters, line, bar, pie, scatter and histogram charts, and correlations.
+- **Compare** two datasets: key figures, months and categories side by side, over the full months both files have. Columns
+  with different names can be matched by hand.
 - **Machine learning**: forecasts with an error range, estimates of one column from the others with a tested
   error, unusual values and segments.
 - **AI assistant** that writes a summary and answers questions about the data, with Claude or Gemini.
@@ -35,6 +37,10 @@ The interface is in English, with Greek one click away. The screenshots use gene
 | ![Filters, KPIs and charts](docs/images/analytics.png) | ![Monthly revenue forecast with its range](docs/images/ml.png) |
 | **Data Explorer** | **AI assistant** |
 | ![Statistics per column and a preview of the rows](docs/images/explorer.png) | ![A question about profit, answered by the AI](docs/images/ai.png) |
+
+**Compare**: two files side by side, with the change from the first to the second.
+
+![Sales of two years compared by key figures and by month](docs/images/compare.png)
 
 **Value estimate**: learns one column from the others and shows its error on rows it has not seen.
 
@@ -94,7 +100,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-154 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+162 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell
