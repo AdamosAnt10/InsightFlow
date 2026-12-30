@@ -4,7 +4,7 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
-TOKEN_LIFETIME = timedelta(hours=24)
+TOKEN_LIFETIME = timedelta(minutes=30)  # then the password is asked again
 _hasher = PasswordHasher()
 _dummy_hash = _hasher.hash("no such user")
 

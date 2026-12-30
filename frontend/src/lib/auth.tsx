@@ -16,6 +16,8 @@ interface Auth {
 const Ctx = createContext<Auth | null>(null);
 export const useAuth = () => useContext(Ctx)!;
 
+const EXPIRED = t('Your session has expired. Sign in again.', 'Η σύνδεσή σου έληξε. Συνδέσου ξανά.');
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(!token.get());
@@ -25,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorizedHandler(() => {
       token.clear();
       setUser(null);
-      setNotice(t('Your session has expired. Sign in again.', 'Η σύνδεσή σου έληξε. Συνδέσου ξανά.'));
+      setNotice(EXPIRED);
     });
     if (!token.get()) return;
     const c = new AbortController();
@@ -40,9 +42,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => c.abort();
   }, []);
 
+  // Κλείνει την οθόνη μόλις λήξει η σύνδεση, ακόμα κι αν δεν γίνεται κανένα αίτημα. Ο server την απορρίπτει ούτως ή άλλως.
+  useEffect(() => {
+    if (!user) return;
+    let timer = 0;
+    const check = () => {
+      window.clearTimeout(timer);
+      const left = token.left();
+      if (left === null) return;
+      if (left > 0) { timer = window.setTimeout(check, left); return; }
+      token.clear(); setUser(null); setNotice(EXPIRED);
+    };
+    check();
+    // Σε αναστολή του υπολογιστή ο χρονοδιακόπτης σταματά, γι' αυτό ελέγχουμε ξανά στην επιστροφή.
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, [user]);
+
   const value = useMemo<Auth>(() => ({
     user, ready, notice,
-    signIn: (s) => { token.set(s.access_token); setNotice(null); setUser(s.user); },
+    signIn: (s) => { token.set(s.access_token, s.expires_in); setNotice(null); setUser(s.user); },
     signOut: () => { token.clear(); setNotice(null); setUser(null); },
     updateUser: setUser,
   }), [user, ready, notice]);

@@ -7,6 +7,7 @@ import type {
 } from './types';
 
 const TOKEN_KEY = 'insightflow.token';
+const ENDS_KEY = 'insightflow.session-ends';
 export const IS_MOCK = import.meta.env.MODE === 'mock';
 
 let onUnauthorized: () => void = () => {};
@@ -14,8 +15,13 @@ export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn;
 
 export const token = {
   get: () => sessionStorage.getItem(TOKEN_KEY),
-  set: (value: string) => sessionStorage.setItem(TOKEN_KEY, value),
-  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+  set: (value: string, seconds?: number) => {
+    sessionStorage.setItem(TOKEN_KEY, value);
+    if (seconds) sessionStorage.setItem(ENDS_KEY, String(Date.now() + seconds * 1000)); else sessionStorage.removeItem(ENDS_KEY);
+  },
+  /** Πόσα ms μένουν στη σύνδεση, με το ρολόι του browser. null αν δεν είναι γνωστό. */
+  left: () => { const ends = Number(sessionStorage.getItem(ENDS_KEY)); return ends ? ends - Date.now() : null; },
+  clear: () => { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(ENDS_KEY); },
 };
 
 const OFFLINE = t('Cannot reach the server. Check that the backend is running.', 'Δεν υπάρχει σύνδεση με τον server. Έλεγξε ότι το backend τρέχει.');

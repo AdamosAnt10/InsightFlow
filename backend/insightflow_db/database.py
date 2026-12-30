@@ -192,13 +192,21 @@ class Database:
         self._pool = ConnectionPool(
             dsn, min_size=1, max_size=max_connections, open=False,
             # A hosted database drops idle connections when it goes to sleep.
-            check=ConnectionPool.check_connection,
+            check=self._check_connection,
             kwargs={"row_factory": dict_row},
         )
         try:
             self._pool.open(wait=True, timeout=30)
         except BaseException:
             self._pool.close()
+            raise
+
+    def _check_connection(self, conn):
+        """One dead connection usually means all are dead. The pool would find them one by one, waiting longer each time."""
+        try:
+            ConnectionPool.check_connection(conn)
+        except Exception:
+            self._pool.check()
             raise
 
     def close(self):

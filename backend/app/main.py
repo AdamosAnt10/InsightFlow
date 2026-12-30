@@ -190,7 +190,7 @@ def _too_large(max_mb):
 
 def _session(request, user):
     token = security.create_token(user["id"], request.app.state.settings.jwt_secret)
-    return {"access_token": token, "user": {k: user[k] for k in ("id", "name", "email")}}
+    return {"access_token": token, "expires_in": int(security.TOKEN_LIFETIME.total_seconds()), "user": {k: user[k] for k in ("id", "name", "email")}}
 
 
 @api.post("/auth/register", status_code=201, dependencies=[Heavy])

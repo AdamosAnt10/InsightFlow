@@ -72,7 +72,7 @@ improve its products, so do not upload sensitive data.
 | File | Role |
 |---|---|
 | `app/main.py` | Endpoints, request checks, language of the request, errors |
-| `app/security.py` | Passwords (Argon2) and tokens (JWT, 24 hours) |
+| `app/security.py` | Passwords (Argon2) and tokens (JWT, 30 minutes) |
 | `app/ingest.py`, `app/convert.py` | Reading and exporting CSV/XLSX, detecting types |
 | `app/stats.py`, `app/cleaning.py` | Statistics and cleaning |
 | `app/ml.py` | Forecast, anomalies, segments |

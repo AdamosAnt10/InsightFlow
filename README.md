@@ -100,7 +100,7 @@ To run it without Docker, see the [Greek guide](README.el.md).
 
 ## Tests
 
-162 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
+163 backend tests run against a temporary PostgreSQL and never call an AI service. From the `backend` folder, after the
 [setup without Docker](README.el.md):
 
 ```powershell

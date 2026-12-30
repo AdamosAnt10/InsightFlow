@@ -129,8 +129,17 @@ def test_compare_page_fits_in_the_limits(demo_client):
 def test_dropped_connections_are_replaced(demo_client):
     import psycopg
     user = Account(demo_client)
+    barrier = threading.Barrier(10)
+
+    def use(_):
+        with demo_client.app.state.db._connection():
+            barrier.wait(30)
+    with ThreadPoolExecutor(10) as pool:  # opens every connection the app may have
+        list(pool.map(use, range(10)))
     with psycopg.connect(demo_client.app.state.settings.dsn, autocommit=True) as conn:
         conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
                      "WHERE pid <> pg_backend_pid() AND datname = current_database() AND backend_type = 'client backend'")
+    start = time.monotonic()
     for _ in range(4):
         assert user.ok("GET", "/datasets") == []
+    assert time.monotonic() - start < 10

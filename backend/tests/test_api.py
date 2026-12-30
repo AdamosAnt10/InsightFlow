@@ -1,7 +1,9 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
+from app import security
 from app.ai import Answer, Assistant, Insights
 
 CSV = ("Ημ,Πόλη,Ποσό,Κόστος\n2026-01-01,Αθήνα,10,1\n2026-01-01,Αθήνα,10,1\n"
@@ -20,6 +22,19 @@ def test_account(client, user):
         assert client.post("/api/auth/login",
                            json={"email": user.email, "password": password}).status_code == status
     assert client.post("/api/auth/login", json={"email": "none@example.com", "password": "x"}).status_code == 401
+
+
+def test_session_ends_after_30_minutes(client, user, monkeypatch):
+    def session():
+        reply = client.post("/api/auth/login", json={"email": user.email, "password": "test-pass-1"}).json()
+        return reply["expires_in"], {"Authorization": f"Bearer {reply['access_token']}"}
+
+    seconds, headers = session()
+    assert seconds == 30 * 60 and client.get("/api/auth/me", headers=headers).status_code == 200
+    claims = security.jwt.decode(headers["Authorization"][7:], options={"verify_signature": False})
+    assert abs(claims["exp"] - security.datetime.now().timestamp() - 30 * 60) < 60
+    monkeypatch.setattr(security, "TOKEN_LIFETIME", timedelta(seconds=-1))
+    assert client.get("/api/auth/me", headers=session()[1]).status_code == 401
 
 
 def test_errors_are_text(client, user):

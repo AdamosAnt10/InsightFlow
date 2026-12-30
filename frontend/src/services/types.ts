@@ -6,7 +6,8 @@ export type Cell = string | number | boolean | null;
 export type Row = Record<string, Cell>;
 
 export interface User { id: number | string; name: string; email: string }
-export interface Session { access_token: string; user: User }
+/** expires_in: δευτερόλεπτα μέχρι να ζητηθεί ξανά ο κωδικός. */
+export interface Session { access_token: string; expires_in?: number; user: User }
 export interface Column { name: string; type: ColumnType }
 
 /** column = null μόνο με agg = "count" (όλες οι γραμμές). */
